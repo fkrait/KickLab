@@ -10,6 +10,7 @@
   
   <!-- Firebase CDN -->
   <script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
   <style>
     html, body {
@@ -2453,13 +2454,19 @@
 
     <!-- Collapsible Settings Menu -->
     <div id="operatorMenu" class="operator-menu" style="display:none;">
-      <!-- Session Code Display -->
-      <p role="status" id="remoteStatus" style="text-align:center;margin:0 0 .6rem;color:#ffe092"></p>
-      <div id="sessionCodeDisplay" style="background: linear-gradient(90deg, #00dddd, #ff8008); color: #000; padding: 0.8rem; border-radius: 8px; text-align: center; margin-bottom: 0.8rem; font-weight: 800; font-size: 1.1rem; display: none;">
-        📱 Session-kod: <span id="displayedSessionCode" style="letter-spacing: 3px;">------</span>
-        <button onclick="copySessionCode()" style="background: rgba(0,0,0,0.2); border: none; color: #000; padding: 0.3rem 0.6rem; border-radius: 5px; margin-left: 0.5rem; cursor: pointer; font-weight: 700;">Kopiera</button>
+      <div style="text-align:center; margin-bottom:.8rem">
+        <p id="remoteStatus" role="status" style="color:#ffe092;margin:.3rem auto .6rem;font-size:.95rem"></p>
+        <button id="shareMatch" class="menu-action-btn" onclick="connectRemoteAudience()">Dela med annan enhet</button>
+        <div id="sessionCodeDisplay" style="display:none">
+          <div style="margin:.5rem">Publikkod <strong id="displayedSessionCode" style="color:#00dddd;letter-spacing:3px;font-size:1.35rem"></strong></div>
+          <div class="menu-actions">
+            <button class="menu-action-btn" onclick="copySessionCode()">Kopiera kod</button>
+            <button class="menu-action-btn" onclick="copySessionCode(true)">Kopiera länk</button>
+            <button class="menu-action-btn" onclick="stopSharing()">Stoppa delning</button>
+          </div>
+          <a id="audienceLink" style="display:block;color:white;margin:.6rem;overflow-wrap:anywhere" target="_blank" rel="noopener noreferrer"></a>
+        </div>
       </div>
-      
       <div class="menu-grid">
         <div class="menu-item">
           <label>Match</label>

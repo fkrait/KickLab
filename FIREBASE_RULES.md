@@ -2,7 +2,7 @@
 
 ## Firestore Security Rules
 
-Kopiera och klistra in dessa regler i Firebase Console under Firestore Database → Rules:
+Aktiv publikdelning använder audienceV1. Äldre liveSessions är separata. Operatören väljer Dela med annan enhet i matchmenyn. Firebase ger då webbläsaren ett anonymt ID i minnet. Publiken öppnar public.html och anger koden eller använder public.html#KOD direkt. Koden ger läsbehörighet i högst två timmar. Stoppa delning tömmer matchinnehållet. Att stänga fliken utan att stoppa delningen kan lämna innehållet i databasen även efter att läsbehörigheten upphört.
 
 ```javascript
 rules_version = '2';
@@ -11,7 +11,7 @@ service cloud.firestore {
     
     // Helper function to check if user is authenticated
     function isAuthenticated() {
-      return request.auth != null;
+      return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
     
     // Helper function to check if user is admin
@@ -55,9 +55,30 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
     
-    // Admin has full access to everything
-    match /{document=**} {
-      allow read, write: if isAdmin();
+    match /audienceV1/{code} {
+      function operator() {
+        return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous';
+      }
+      function current() {
+        return resource.data.active && request.time < resource.data.createdAt + duration.value(2, 'h');
+      }
+      function valid() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['owner', 'createdAt', 'updatedAt', 'active', 'payload'])
+          && d.owner == request.auth.uid && d.updatedAt == request.time
+          && d.active is bool && d.payload is string && d.payload.size() <= 8192
+          && (d.active || d.payload == '');
+      }
+      allow get: if current();
+      allow create: if operator() && code.matches('^[A-Z0-9]{6}$') && valid()
+        && request.resource.data.active && request.resource.data.createdAt == request.time;
+      allow update: if operator() && resource.data.owner == request.auth.uid && valid()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (current() || !request.resource.data.active);
+    }
+
+    match /{collection}/{document=**} {
+      allow read, write: if collection != 'audienceV1' && isAdmin();
     }
   }
 }

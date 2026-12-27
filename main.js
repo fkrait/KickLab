@@ -1931,11 +1931,7 @@ function leaveLiveScore() {
   if (winnerPending) showWinner();
   else broadcastLiveData();
   isOperatorMode = false;
-  remoteAttempt++;
-  const code = liveSessionCode;
-  liveSessionCode = null;
-  if (code) window.FirebaseHelper?.endLiveSession(code);
-  renderRemoteStatus("");
+  stopSharing();
 }
 
 function showLiveScorePage() {
@@ -1947,52 +1943,95 @@ function showLiveScorePage() {
   
   isOperatorMode = true; // Set this device as operator
   
-  connectRemoteAudience();
+  renderRemoteStatus(localOnly);
   updateLiveMeta();
   updateLiveScoreDisplay();
 }
 
 let remoteAttempt = 0;
-const localOnly = "Endast lokal publikvy. Öppna Publikvy på den här enheten.";
+let sharingTimer;
+let connecting = false;
+const localOnly = "Endast lokal publikvy. När du delar kan alla med koden se namn och resultat i upp till två timmar.";
 
 function renderRemoteStatus(message) {
   const status = document.getElementById("remoteStatus");
   if (status) status.textContent = message;
+  const start = document.getElementById("shareMatch");
+  if (start) {
+    start.hidden = !!liveSessionCode;
+    start.disabled = connecting;
+  }
   const panel = document.getElementById("sessionCodeDisplay");
   if (panel) panel.style.display = liveSessionCode ? "block" : "none";
   const label = document.getElementById("displayedSessionCode");
   if (label) label.textContent = liveSessionCode || "";
+  const link = document.getElementById("audienceLink");
+  if (link && window.location.href) {
+    link.textContent = liveSessionCode ? new URL('public.html', window.location.href).href : '';
+    link.href = link.textContent;
+  }
+}
+
+async function stopSharing() {
+  const attempt = ++remoteAttempt;
+  clearTimeout(sharingTimer);
+  connecting = false;
+  const code = liveSessionCode;
+  liveSessionCode = null;
+  renderRemoteStatus(code ? 'Avslutar delning…' : localOnly);
+  if (!code) return;
+  const ended = await window.FirebaseHelper.endLiveSession(code);
+  if (attempt === remoteAttempt) renderRemoteStatus(ended ? localOnly :
+    'Kunde inte bekräfta avslut. Koden upphör automatiskt efter två timmar.');
 }
 
 async function connectRemoteAudience() {
+  if (!isOperatorMode || connecting || liveSessionCode) return;
   const attempt = ++remoteAttempt;
   const helper = window.FirebaseHelper;
-  renderRemoteStatus(localOnly);
-  if (!helper?.initializeFirebase() || navigator.onLine === false) return;
+  if (!helper?.initializeFirebase() || navigator.onLine === false) {
+    renderRemoteStatus('Endast lokal publikvy. Kontrollera nätverket och försök igen.');
+    return;
+  }
+  connecting = true;
+  renderRemoteStatus('Skapar publikkod…');
   const code = helper.generateSessionCode();
+  const timeout = setTimeout(() => {
+    if (attempt !== remoteAttempt) return;
+    remoteAttempt++;
+    connecting = false;
+    renderRemoteStatus('Endast lokal publikvy. Anslutningen tog för lång tid. Försök igen.');
+  }, 15000);
   try {
     const created = await helper.createLiveSession(code, getLiveData());
-    if (!created) return;
+    if (!created) throw Error('Session');
     if (attempt !== remoteAttempt || !isOperatorMode) {
       await helper.endLiveSession(code);
       return;
     }
+    connecting = false;
     liveSessionCode = code;
-    renderRemoteStatus("");
+    sharingTimer = setTimeout(stopSharing, 7200000);
+    renderRemoteStatus('Öppna adressen nedan och ange koden, eller skicka direktlänken.');
     broadcastLiveData();
   } catch {
-    if (attempt === remoteAttempt) renderRemoteStatus(localOnly);
+    if (attempt !== remoteAttempt) return;
+    connecting = false;
+    renderRemoteStatus('Endast lokal publikvy. Kunde inte skapa koden. Försök igen.');
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
-async function copySessionCode() {
+async function copySessionCode(asLink = false) {
   const code = liveSessionCode;
   if (!code) return;
+  const text = asLink ? new URL('public.html#' + code, window.location.href).href : code;
   try {
-    await navigator.clipboard.writeText(code);
-    if (code === liveSessionCode) renderRemoteStatus("Sessionskoden är kopierad.");
+    await navigator.clipboard.writeText(text);
+    if (code === liveSessionCode) renderRemoteStatus(asLink ? 'Länken är kopierad.' : 'Koden är kopierad.');
   } catch {
-    if (code === liveSessionCode) renderRemoteStatus("Kopiera koden manuellt.");
+    if (code === liveSessionCode) renderRemoteStatus('Kopiera manuellt: ' + text);
   }
 }
 
@@ -3162,9 +3201,7 @@ function broadcastLiveData() {
     const code = liveSessionCode;
     window.FirebaseHelper.updateLiveSession(code, data).catch(() => false).then(ok => {
       if (!ok && code === liveSessionCode) {
-        liveSessionCode = null;
-        renderRemoteStatus(localOnly);
-        window.FirebaseHelper.endLiveSession(code);
+        stopSharing();
       }
     });
   }

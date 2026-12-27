@@ -9,11 +9,11 @@ function setup(helper, source=read('main.js')) {
   const elements = {};
   const get = id => elements[id] ??= {style:{},classList:{remove(){}},textContent:''};
   const context = vm.createContext({
-    crypto:require('node:crypto'), URLSearchParams, navigator:{onLine:true},
+    crypto:require('node:crypto'), URL, URLSearchParams, navigator:{onLine:true},
     window:{FirebaseHelper:helper, location:{search:''},addEventListener(){}},
     localStorage:{getItem(){return null}}, location:{search:'',hash:''},
     document:{getElementById:get,addEventListener(){}},
-    clearTimeout, clearInterval, console
+    setTimeout:(fn,ms)=>setTimeout(fn,ms).unref(), clearTimeout, clearInterval, console
   });
   const run = script => vm.runInContext(script,context);
   run(source);
@@ -81,4 +81,23 @@ test('icons match actual PNG dimensions on both pages',()=>{
   const bytes=fs.readFileSync(__dirname+'/../'+icon.src);
   assert.equal(icon.sizes,bytes.readUInt32BE(16)+'x'+bytes.readUInt32BE(20));
   for(const name of ['index.html','public.html'])assert.ok(read(name).includes('rel="icon" href="'+icon.src+'"'));
+});
+
+test('opening operator view alone does not publish participant data',()=>{
+  let calls=0;
+  const {run,get}=setup({...helper,initializeFirebase(){calls++;return true}});
+  run('hideAllPages=stopAllTests=updateLiveMeta=updateLiveScoreDisplay=()=>{}; showLiveScorePage()');
+  assert.equal(calls,0);
+  assert.equal(get('sessionCodeDisplay').style.display,'none');
+});
+
+test('direct link uses the public view with a fragment and stops on request',async()=>{
+  let ended;
+  const {run}=setup({...helper,endLiveSession:async code=>{ended=code;return true}});
+  await run("window.location.href='https://example.org/KickLab/index.html';isOperatorMode=true;connectRemoteAudience()");
+  await run('let copied; navigator.clipboard={writeText:async text=>{copied=text}};copySessionCode(true)');
+  assert.equal(run('copied'),'https://example.org/KickLab/public.html#ABC123');
+  await run('stopSharing()');
+  assert.equal(ended,'ABC123');
+  assert.equal(run('liveSessionCode'),null);
 });
