@@ -129,3 +129,30 @@ test('QR represents the direct audience link, changes with the code and clears o
   assert.equal(canvas.width,0);
   assert.equal(canvas.dataset.code,undefined);
 });
+
+test('audience shows last round during rest, reacts to a tie and clears final state',()=>{
+  const {run,get}=setup({},audience);
+  run("const data={currentRound:2,totalRounds:3,betweenRounds:true,restTimeLeft:14,lastRoundHits:{blue:{body:4}},roundWins:{blue:1,red:0},liveScoreNames:{blue:'Test'},corners:{blue:{country:'SE',club:'TKD'}}}; updateDisplay(data)");
+  assert.equal(get('timerDisplay').textContent,'00:14');
+  assert.equal(get('currentRound').textContent,'Rond 1 / 3');
+  assert.equal(get('blueBodyCount').textContent,'4');
+  assert.equal(get('blueFlag').textContent,'🇸🇪 Blå');
+  run('updateDisplay({...data,matchEnded:true,restTimeLeft:0})');
+  assert.equal(get('winnerDisplay').textContent,'🏆 Test');
+  run('updateDisplay({...data,matchEnded:true,roundWins:{red:1,blue:1}})');
+  assert.equal(get('winnerDisplay').textContent,'Oavgjort');
+  assert.equal(get('bluePanel').className,'');
+  run('updateDisplay({currentRound:1,liveTimeLeft:120,matchDurationSeconds:120})');
+  assert.equal(get('winnerDisplay').textContent,'');
+  assert.equal(get('blueBodyCount').textContent,'0');
+});
+test('a late viewer sees no phantom points and timer updates do not repeat bonuses',()=>{
+  const {run,get}=setup({},audience);
+  run('updateDisplay({liveScore:{red:4},liveTimerRunning:true})');
+  assert.equal(get('redBonus').textContent,'');
+  run('updateDisplay({liveScore:{red:7},liveTimerRunning:true})');
+  assert.equal(get('redBonus').textContent,'+3');
+  run('updateDisplay({liveScore:{red:7},liveTimerRunning:true,liveTimeLeft:9})');
+  assert.equal(get('timerDisplay').className,'urgent');
+  assert.equal(get('eventText').textContent,'Röd +3 poäng');
+});

@@ -2068,7 +2068,7 @@
   <script src="firebase-config.js"></script>
   
   <!-- Main Application Script -->
-  <script src="main.js?v=7"></script>
+  <script src="main.js?v=8"></script>
   <script src="wheel.js"></script>
   <script src="medals.js"></script>
   <script src="arcade.js?v=6"></script>
@@ -2534,8 +2534,8 @@
         </div>
       </div>
       <div class="top-bar-controls">
-        <button class="control-btn start-btn" onclick="startLiveTimer()" title="Starta klockan" aria-label="Starta klockan">▶</button>
-        <button class="control-btn pause-btn" onclick="pauseLiveTimer()" title="Pausa klockan" aria-label="Pausa klockan">⏸</button>
+        <button class="control-btn start-btn" onclick="startWithIntro()" title="Starta klockan" aria-label="Starta klockan">▶</button>
+        <button class="control-btn pause-btn" onclick="pauseLiveTimer(); updateLiveScoreDisplay(); broadcastLiveData()" title="Pausa klockan" aria-label="Pausa klockan">⏸</button>
         <button class="control-btn end-btn" onclick="endCurrentRound()" title="Avsluta ronden" aria-label="Avsluta ronden">⏹</button>
         <button class="control-btn menu-btn" onclick="toggleOperatorMenu()" title="Matchmeny" aria-label="Matchmeny">☰</button>
       </div>
@@ -2551,7 +2551,22 @@
             <canvas id="matchQr" aria-hidden="true"></canvas>
           </button>
           <div style="margin:.5rem">Publikkod <strong id="displayedSessionCode" style="color:#00dddd;letter-spacing:3px;font-size:1.35rem"></strong></div>
-          <div class="menu-actions">
+          <details style="margin:10px 0;color:white">
+        <summary style="cursor:pointer;padding:8px">Publikshow · klubbar och nedräkning</summary>
+        <label style="display:block;margin:10px"><input id="arenaIntro" type="checkbox"> Räkna ner 3–2–1 före rondstart</label>
+        <div class="menu-grid">
+          <div class="menu-item"><label for="blueClub">Klubb blå</label>
+            <input id="blueClub" maxlength="32" placeholder="Klubbnamn" onchange="broadcastLiveData()"></div>
+          <div class="menu-item"><label for="blueCountry">Land blå (två bokstäver)</label>
+            <input id="blueCountry" maxlength="2" placeholder="SE" onchange="broadcastLiveData()"></div>
+          <div class="menu-item"><label for="redClub">Klubb röd</label>
+            <input id="redClub" maxlength="32" placeholder="Klubbnamn" onchange="broadcastLiveData()"></div>
+          <div class="menu-item"><label for="redCountry">Land röd (två bokstäver)</label>
+            <input id="redCountry" maxlength="2" placeholder="SE" onchange="broadcastLiveData()"></div>
+        </div>
+        <small>Klubb och landsflagga visas för alla med matchlänken.</small>
+      </details>
+      <div class="menu-actions">
             <button class="menu-action-btn" onclick="copySessionCode()">Kopiera kod</button>
             <button class="menu-action-btn" onclick="copySessionCode(true)">Kopiera länk</button>
             <button class="menu-action-btn" onclick="stopSharing()">Stoppa delning</button>

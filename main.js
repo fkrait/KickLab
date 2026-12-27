@@ -37,6 +37,36 @@ let restTimerId = null;
 let roundTransition = null;
 let betweenRounds = false;
 
+let introSeconds = 0;
+let introTimer = null;
+
+function startWithIntro() {
+  if (matchEnded || liveTimerRunning || introSeconds) return;
+  if (!document.getElementById('arenaIntro')?.checked ||
+      (!betweenRounds && liveTimeLeft !== matchDurationSeconds)) {
+    startLiveTimer();
+    return;
+  }
+  if (betweenRounds) {
+    if (roundTransition !== null || restTimeLeft > 0) return;
+    startNextRound();
+  }
+  if (readSeconds("matchDurationInput", 10, matchDurationSeconds) === null) return;
+  introSeconds = 3;
+  updateLiveScoreDisplay();
+  broadcastLiveData();
+  introTimer = setInterval(() => {
+    introSeconds--;
+    if (!introSeconds) {
+      clearInterval(introTimer);
+      introTimer = null;
+      startLiveTimer();
+    }
+    updateLiveScoreDisplay();
+    broadcastLiveData();
+  }, 1000);
+}
+
 function cancelRoundTimers() {
   clearTimeout(roundTransition);
   roundTransition = null;
@@ -2111,7 +2141,7 @@ function updateLiveScoreDisplay() {
   const timerEl = document.getElementById("liveTimer");
   if (timerEl) timerEl.textContent = formatLiveTime(liveTimeLeft);
   const operatorTimerEl = document.getElementById("operatorTimer");
-  if (operatorTimerEl) operatorTimerEl.textContent = formatLiveTime(liveTimeLeft);
+  if (operatorTimerEl) operatorTimerEl.textContent = introSeconds || formatLiveTime(liveTimeLeft);
   const status = document.getElementById("liveScoreStatus");
   if (status) {
     status.textContent = centerMessage || `${liveScoreNames.red}: ${liveScore.red} – ${liveScoreNames.blue}: ${liveScore.blue}`;
@@ -2238,7 +2268,7 @@ function toggleOperatorMenu() {
 }
 
 function addScore(side, value) {
-  if (matchEnded || betweenRounds) return;
+  if (introSeconds || matchEnded || betweenRounds) return;
   liveScore[side] += value;
   totalScore[side] += value;
   lastAction = { type: "score", side, value };
@@ -2275,7 +2305,7 @@ function addScore(side, value) {
 }
 
 function addPenalty(side) {
-  if (matchEnded || betweenRounds) return;
+  if (introSeconds || matchEnded || betweenRounds) return;
   livePenalties[side] += 1;
   totalPenalties[side] += 1;
   // Gam-jeom ger poäng till motståndaren
@@ -2611,7 +2641,7 @@ function toggleLiveTimer() {
 }
 
 function startLiveTimer() {
-  if (matchEnded || liveTimerRunning) return;
+  if (matchEnded || liveTimerRunning || introSeconds) return;
   if (readSeconds("matchDurationInput", 10, matchDurationSeconds) === null) return;
   setRestTime();
   if (betweenRounds) {
@@ -2619,6 +2649,7 @@ function startLiveTimer() {
     startNextRound();
   }
   liveTimerRunning = true;
+  broadcastLiveData();
   liveTimerId = setInterval(() => {
     liveTimeLeft--;
     if (liveTimeLeft <= 0) {
@@ -2631,6 +2662,9 @@ function startLiveTimer() {
 }
 
 function pauseLiveTimer() {
+  clearInterval(introTimer);
+  introTimer = null;
+  introSeconds = 0;
   liveTimerRunning = false;
   clearInterval(liveTimerId);
 }
@@ -2667,7 +2701,7 @@ function startRest() {
 }
 
 function checkRoundEnd() {
-  if (matchEnded || betweenRounds) return;
+  if (introSeconds || matchEnded || betweenRounds) return;
   pauseLiveTimer();
   if (liveScore.red === liveScore.blue) {
     // Oavgjort: sudden death? Här markerar vi bara att ronden är slut.
@@ -3223,7 +3257,15 @@ function playEndBeep() {
 }
 
 function getLiveData() {
+  const corner = side => ({
+    club: document.getElementById(side+'Club')?.value?.trim().slice(0,32) || '',
+    country: document.getElementById(side+'Country')?.value?.trim().toUpperCase().slice(0,2) || ''
+  });
   return {
+    corners: {blue:corner('blue'),red:corner('red')},
+    betweenRounds,
+    introSeconds,
+    roundEndReason,
     liveScore,
     livePenalties,
     liveScoreNames,

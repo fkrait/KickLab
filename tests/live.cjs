@@ -98,3 +98,26 @@ test('exit during the result delay retains the winner', t => {
   run('totalRounds=1; awardScore("blue",3); endCurrentRound(); leaveLiveScore()');
   assert.ok(run('matchEnded && centerMessage.includes(liveScoreNames.blue) && roundTransition === null'));
 });
+
+test('optional intro counts down before the clock, blocks hits and cancels on pause',t=>{
+  const run=setup(t);
+  run("const lookup=document.getElementById; document.getElementById=id=>id==='arenaIntro'?{checked:true}:lookup(id);startWithIntro();addScore('blue',3)");
+  assert.ok(run('getLiveData().introSeconds===3 && !liveScore.blue'));
+  t.mock.timers.tick(1000);
+  assert.equal(run('introSeconds'),2);
+  run('pauseLiveTimer()');
+  t.mock.timers.tick(4000);
+  assert.ok(run('!introSeconds && !liveTimerRunning'));
+  run('startWithIntro()');
+  t.mock.timers.tick(3000);
+  assert.ok(run('!introSeconds && liveTimerRunning && liveTimeLeft===120'));
+  run('resetLiveMatch()');
+});
+
+test('audience receives completed round data through break',t=>{
+  const run=setup(t);
+  run("addScore('blue',2); endCurrentRound()");
+  assert.ok(run('getLiveData().betweenRounds && getLiveData().lastRoundHits.blue.body===1'));
+  run('startNextRound()');
+  assert.ok(run('!getLiveData().betweenRounds && getLiveData().liveScore.blue===0'));
+});
