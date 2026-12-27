@@ -1949,6 +1949,13 @@
       outline-offset: -3px;
       box-shadow: 0 0 0 2px #007a86;
     }
+    #qrToggle {
+      border: 0; border-radius: 12px; background: white; padding: 0;
+      cursor: zoom-in; width: min(246px, 85vw); overflow: hidden;
+    }
+    #qrToggle[aria-expanded="true"] { width: min(86vw, 72vh, 680px); cursor: zoom-out; }
+    #qrToggle canvas { width: 100%; height: auto; display: block; image-rendering: pixelated; }
+    #qrToggle:focus-visible { outline-color: #007a86 !important; }
   </style>
 </head>
 <body>
@@ -1979,6 +1986,7 @@
   <audio id="clickSound" src="https://www.soundjay.com/button/sounds/button-16.mp3" preload="auto"></audio>
 
   <!-- Firebase Configuration -->
+  <script src="vendor/qrcode.js"></script>
   <script src="firebase-config.js"></script>
   
   <!-- Main Application Script -->
@@ -2458,6 +2466,9 @@
         <p id="remoteStatus" role="status" style="color:#ffe092;margin:.3rem auto .6rem;font-size:.95rem"></p>
         <button id="shareMatch" class="menu-action-btn" onclick="connectRemoteAudience()">Dela med annan enhet</button>
         <div id="sessionCodeDisplay" style="display:none">
+          <button type="button" id="qrToggle" hidden aria-expanded="false" aria-label="Förstora QR-koden" onclick="toggleMatchQr()">
+            <canvas id="matchQr" aria-hidden="true"></canvas>
+          </button>
           <div style="margin:.5rem">Publikkod <strong id="displayedSessionCode" style="color:#00dddd;letter-spacing:3px;font-size:1.35rem"></strong></div>
           <div class="menu-actions">
             <button class="menu-action-btn" onclick="copySessionCode()">Kopiera kod</button>

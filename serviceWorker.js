@@ -1,6 +1,6 @@
-const CACHE_NAME = 'kicklab-local-v3';
+const CACHE_NAME = 'kicklab-local-v4';
 const shell = [
-  'index.html', 'main.js', 'firebase-config.js', 'public.html', 'manifest.json',
+  'index.html', 'main.js', 'vendor/qrcode.js', 'firebase-config.js', 'public.html', 'manifest.json',
   'attached_assets/icon-512.png', 'attached_assets/gradient_background.PNG',
   'attached_assets/tile_livescore.png', 'attached_assets/tile_reaktionstest.png',
   'attached_assets/tile_sparkraknare.png', 'attached_assets/tile_sparring.png',
@@ -12,7 +12,7 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.delete('kicklab-local-v2'));
+  event.waitUntil(Promise.all(['kicklab-local-v2', 'kicklab-local-v3'].map(name => caches.delete(name))));
 });
 
 self.addEventListener('fetch', event => {

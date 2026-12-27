@@ -1953,7 +1953,59 @@ let sharingTimer;
 let connecting = false;
 const localOnly = "Endast lokal publikvy. När du delar kan alla med koden se namn och resultat i upp till två timmar.";
 
+function audienceUrl(code) {
+  return new URL('public.html#' + code, window.location.href).href;
+}
+
+function toggleMatchQr() {
+  const button = document.getElementById('qrToggle');
+  const expand = button.getAttribute('aria-expanded') !== 'true';
+  button.setAttribute('aria-expanded', String(expand));
+  button.setAttribute('aria-label', expand ? 'Förminska QR-koden' : 'Förstora QR-koden');
+  button.scrollIntoView({block: 'nearest'});
+}
+
+function renderMatchQr(code) {
+  const button = document.getElementById('qrToggle');
+  const canvas = document.getElementById('matchQr');
+  if (!button || !canvas?.getContext) return false;
+  if (code && !button.hidden && canvas.dataset.code === code) return true;
+  button.hidden = true;
+  button.setAttribute('aria-expanded', 'false');
+  button.setAttribute('aria-label', 'Förstora QR-koden');
+  canvas.width = canvas.height = 0;
+  delete canvas.dataset.code;
+  if (!code || typeof qrcode !== 'function') return false;
+  try {
+    const qr = qrcode(0, 'Q');
+    qr.addData(audienceUrl(code), 'Byte');
+    qr.make();
+    const modules = qr.getModuleCount();
+    const scale = 16;
+    const margin = 4;
+    canvas.width = canvas.height = (modules + 2 * margin) * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000';
+    for (let y = 0; y < modules; y++) {
+      for (let x = 0; x < modules; x++) {
+        if (qr.isDark(y, x)) ctx.fillRect((x + margin) * scale, (y + margin) * scale, scale, scale);
+      }
+    }
+    canvas.dataset.code = code;
+    button.hidden = false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function renderRemoteStatus(message) {
+  const hasQr = renderMatchQr(liveSessionCode);
+  if (liveSessionCode && !message) message = hasQr
+    ? 'Skanna för att följa matchen. Tryck på QR-koden för att förstora.'
+    : 'Öppna adressen nedan och ange koden, eller skicka direktlänken.';
   const status = document.getElementById("remoteStatus");
   if (status) status.textContent = message;
   const start = document.getElementById("shareMatch");
@@ -2012,7 +2064,7 @@ async function connectRemoteAudience() {
     connecting = false;
     liveSessionCode = code;
     sharingTimer = setTimeout(stopSharing, 7200000);
-    renderRemoteStatus('Öppna adressen nedan och ange koden, eller skicka direktlänken.');
+    renderRemoteStatus('');
     broadcastLiveData();
   } catch {
     if (attempt !== remoteAttempt) return;
@@ -2026,7 +2078,7 @@ async function connectRemoteAudience() {
 async function copySessionCode(asLink = false) {
   const code = liveSessionCode;
   if (!code) return;
-  const text = asLink ? new URL('public.html#' + code, window.location.href).href : code;
+  const text = asLink ? audienceUrl(code) : code;
   try {
     await navigator.clipboard.writeText(text);
     if (code === liveSessionCode) renderRemoteStatus(asLink ? 'Länken är kopierad.' : 'Koden är kopierad.');

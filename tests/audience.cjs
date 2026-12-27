@@ -17,7 +17,7 @@ function setup(helper, source=read('main.js')) {
   });
   const run = script => vm.runInContext(script,context);
   run(source);
-  return {run,get};
+  return {run,get,context};
 }
 
 const helper = {
@@ -100,4 +100,32 @@ test('direct link uses the public view with a fragment and stops on request',asy
   await run('stopSharing()');
   assert.equal(ended,'ABC123');
   assert.equal(run('liveSessionCode'),null);
+});
+
+test('QR represents the direct audience link, changes with the code and clears on stop',()=>{
+  const {run,get,context}=setup(helper);
+  const canvas=get('matchQr'),button=get('qrToggle'),pixels=[];
+  button.setAttribute=()=>{};
+  canvas.dataset={};
+  canvas.getContext=()=>({fillRect(x,y,w,h){pixels.push([x,y,w,h])}});
+  run("window.location.href='https://fkrait.github.io/KickLab/index.html?v=test'");
+  assert.equal(run("renderMatchQr('ABC123')"),false);
+  context.qrcode=require('../vendor/qrcode.js');
+  for(const code of ['ABC123','DEF456']){
+    pixels.length=0;
+    assert.equal(run("renderMatchQr('"+code+"')"),true);
+    const expected=context.qrcode(0,'Q');
+    expected.addData('https://fkrait.github.io/KickLab/public.html#'+code,'Byte');
+    expected.make();
+    const n=expected.getModuleCount();
+    assert.equal(canvas.width,(n+8)*16);
+    const dark=new Set(pixels.slice(1).map(([x,y])=>x+','+y));
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      assert.equal(dark.has((x+4)*16+','+(y+4)*16),expected.isDark(y,x));
+    }
+  }
+  run('renderMatchQr(null)');
+  assert.equal(button.hidden,true);
+  assert.equal(canvas.width,0);
+  assert.equal(canvas.dataset.code,undefined);
 });
