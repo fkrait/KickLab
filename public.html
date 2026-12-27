@@ -5,13 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>KickLab - Publikvy</title>
   <link rel="manifest" href="manifest.json"/>
-  <link rel="icon" href="icon-512.png"/>
+  <link rel="icon" href="attached_assets/icon-512.png"/>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet"/>
   
   <!-- Firebase CDN -->
-  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
   <style>
     * {
       margin: 0;
@@ -376,16 +375,16 @@
   <!-- Session Code Prompt Overlay -->
   <div id="sessionPrompt" style="position: fixed; inset: 0; background: rgba(0,0,0,0.95); display: flex; align-items: center; justify-content: center; z-index: 10000;">
     <div style="background: rgba(0,0,0,0.95); border: 2px solid rgba(0, 220, 220, 0.6); border-radius: 20px; padding: 2.5rem 2rem; max-width: 450px; width: 90%; text-align: center; box-shadow: 0 0 30px rgba(0, 220, 220, 0.3);">
-      <h2 style="font-size: 2rem; font-weight: 800; background: linear-gradient(90deg, #00dddd, #ff8008); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 1.5rem;">Anslut till Session</h2>
-      <p style="color: rgba(255,255,255,0.8); font-size: 1rem; margin-bottom: 2rem;">Ange session-koden från operatören för att se live score:</p>
-      <input type="text" id="sessionCodeInput" placeholder="ABC123" 
+      <h2 style="font-size: 2rem; font-weight: 800; background: linear-gradient(90deg, #00dddd, #ff8008); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 1.5rem;">Anslut till match</h2>
+      <p style="color: rgba(255,255,255,0.8); font-size: 1rem; margin-bottom: 2rem;">Ange operatörens sessionskod för att följa matchen.</p>
+      <input type="text" aria-label="Sessionskod" id="sessionCodeInput" placeholder="ABC123"
         style="width: 100%; padding: 1rem; border-radius: 10px; border: 2px solid rgba(0, 220, 220, 0.4); background: rgba(0, 0, 0, 0.5); color: #fff; font-size: 1.2rem; margin-bottom: 1.5rem; text-align: center; text-transform: uppercase;" 
-        maxlength="6" />
+        autocomplete="off" />
       <button onclick="joinSession()" 
         style="background: linear-gradient(90deg, #ff8008, #ffc837); color: #222; border: none; border-radius: 30px; padding: 1rem 2rem; font-size: 1rem; font-weight: 700; cursor: pointer; width: 100%; transition: all 0.2s;">
         Anslut
       </button>
-      <div id="sessionMessage" style="color: #ff4444; font-size: 0.9rem; margin-top: 1rem; min-height: 1.5rem;"></div>
+      <div role="status" id="sessionMessage" style="color: #ff4444; font-size: 0.9rem; margin-top: 1rem; min-height: 1.5rem;"></div>
     </div>
   </div>
 
@@ -491,7 +490,9 @@
   <script>
     // Firebase and session management
     let firestoreUnsubscribe = null;
-    let currentSessionCode = null;
+    let joinAttempt = 0;
+    const localMatchId = location.hash.slice(1);
+    const localView = !!localMatchId && new URLSearchParams(location.search).get('local') === '1';
     
     // Initialize Firebase on load
     window.addEventListener('load', () => {
@@ -500,57 +501,51 @@
       }
     });
     
-    // Join session function
     async function joinSession() {
-      const input = document.getElementById('sessionCodeInput');
-      const messageEl = document.getElementById('sessionMessage');
-      const code = input.value.trim().toUpperCase();
-      
-      if (!code || code.length !== 6) {
-        messageEl.textContent = 'Ange en giltig 6-siffrig kod';
-        messageEl.style.color = '#ff4444';
-        return;
+      const attempt = ++joinAttempt;
+      const code = document.getElementById('sessionCodeInput').value.trim().toUpperCase();
+      const message = document.getElementById('sessionMessage');
+      const prompt = document.getElementById('sessionPrompt');
+      const display = document.getElementById('audienceDisplay');
+      firestoreUnsubscribe?.();
+      firestoreUnsubscribe = null;
+
+      function fail(text) {
+        if (attempt !== joinAttempt) return;
+        joinAttempt++;
+        firestoreUnsubscribe?.();
+        firestoreUnsubscribe = null;
+        prompt.style.display = 'flex';
+        display.style.display = 'none';
+        message.style.color = '#ff8888';
+        message.textContent = text;
       }
-      
-      messageEl.textContent = 'Ansluter...';
-      messageEl.style.color = '#00dddd';
-      
-      // Check if we have Firebase available
-      if (!window.FirebaseHelper) {
-        messageEl.textContent = 'Firebase inte tillgängligt. Ladda om sidan.';
-        messageEl.style.color = '#ff4444';
-        return;
+
+      if (!/^[A-Z0-9]{6}$/.test(code)) {
+        return fail('Ange sex tecken med bokstäver A–Z eller siffror 0–9.');
       }
-      
+      const helper = window.FirebaseHelper;
+      if (!helper || navigator.onLine === false) return fail('Ingen anslutning. Kontrollera nätverket och försök igen.');
+      message.textContent = 'Ansluter…';
+      message.style.color = '#00dddd';
       try {
-        // Validate session code
-        const isValid = await window.FirebaseHelper.validateSessionCode(code);
-        
-        if (!isValid) {
-          messageEl.textContent = 'Ogiltig eller inaktiv session-kod';
-          messageEl.style.color = '#ff4444';
-          return;
-        }
-        
-        currentSessionCode = code;
-        
-        // Subscribe to session updates
-        firestoreUnsubscribe = window.FirebaseHelper.subscribeLiveSession(code, (data) => {
+        const valid = await helper.validateSessionCode(code);
+        if (attempt !== joinAttempt) return;
+        if (!valid) return fail('Okänd eller avslutad sessionskod.');
+        firestoreUnsubscribe = helper.subscribeLiveSession(code, data => {
+          if (attempt !== joinAttempt) return;
           updateDisplay(data);
-        });
-        
-        // Hide prompt and show audience display
-        document.getElementById('sessionPrompt').style.display = 'none';
-        document.getElementById('audienceDisplay').style.display = 'grid';
-        
-        console.log('Connected to session:', code);
+          prompt.style.display = 'none';
+          display.style.display = 'grid';
+        }, fail);
+        if (!firestoreUnsubscribe) fail('Kunde inte ansluta till matchen.');
       } catch (error) {
-        console.error('Error joining session:', error);
-        messageEl.textContent = 'Kunde inte ansluta till sessionen';
-        messageEl.style.color = '#ff4444';
+        fail(error.code === 'permission-denied'
+          ? 'Fjärrvisning är inte tillgänglig. Använd Publikvy på operatörens enhet.'
+          : 'Kunde inte ansluta. Kontrollera nätverket och försök igen.');
       }
     }
-    
+
     // Handle Enter key in session code input
     document.addEventListener('DOMContentLoaded', () => {
       const input = document.getElementById('sessionCodeInput');
@@ -571,21 +566,21 @@
     // BroadcastChannel for receiving updates from operator view (fallback)
     let broadcastChannel = null;
 
-    if ("BroadcastChannel" in window) {
+    if (localView && "BroadcastChannel" in window) {
       try {
-        broadcastChannel = new BroadcastChannel('kicklab-live');
+        broadcastChannel = new BroadcastChannel('kicklab-live-' + localMatchId);
         
         broadcastChannel.onmessage = (event) => {
           const data = event.data;
-          if (data) {
+          if (localView && data.liveScore) {
             updateDisplay(data);
           }
         };
       } catch (error) {
         console.error('Failed to initialize BroadcastChannel:', error);
       }
-    } else {
-      console.warn('BroadcastChannel API not supported in this browser');
+    } else if (localView) {
+      document.getElementById('sessionMessage').textContent = 'Den här webbläsaren saknar stöd för lokal publikvy.';
     }
 
     function updateDisplay(data) {
@@ -727,7 +722,11 @@
 
     // Request initial state on load
     document.addEventListener('DOMContentLoaded', () => {
-      console.log('Audience view loaded, waiting for broadcast data...');
+      if (localView && broadcastChannel) {
+        document.getElementById('sessionPrompt').style.display = 'none';
+        document.getElementById('audienceDisplay').style.display = 'grid';
+        broadcastChannel.postMessage({ requestLiveState: true });
+      }
     });
   </script>
 

@@ -5,13 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>KickLab</title>
   <link rel="manifest" href="manifest.json"/>
-  <link rel="icon" href="icon-512.png"/>
+  <link rel="icon" href="attached_assets/icon-512.png"/>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet"/>
   
   <!-- Firebase CDN -->
-  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
   <style>
     html, body {
       margin: 0; padding: 0;
@@ -21,19 +20,8 @@
       background-size: cover;
       color: white;
     }
-    body { min-height: 100vh; animation: fadein 1s; }
+    body { min-height: 100vh; animation: fadein 0.25s; }
     @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
-    @keyframes spin { 0% { transform: rotate(0deg);} 100% { transform: rotate(360deg);} }
-
-    #loaderOverlay {
-      position: fixed; inset: 0; background: black;
-      display: flex; align-items: center; justify-content: center; z-index: 2000;
-    }
-    .spinner {
-      border: 8px solid #fff3; border-top: 8px solid orange;
-      border-radius: 50%; width: 80px; height: 80px; animation: spin 1s linear infinite;
-    }
-
     .page-container {
       margin: 7vh auto;
       background: rgba(0,0,0,0.6);
@@ -48,7 +36,7 @@
       margin-top: 10vh; 
       opacity: 0; 
       animation: fadein 0.6s forwards; 
-      animation-delay: 1.5s;
+
       max-width: 1200px;
       margin-left: auto;
       margin-right: auto;
@@ -105,12 +93,6 @@
       opacity: 0;
       animation: tileFadeIn 0.6s forwards;
     }
-
-    .hero-tile:nth-child(1) { animation-delay: 1.7s; }
-    .hero-tile:nth-child(2) { animation-delay: 1.85s; }
-    .hero-tile:nth-child(3) { animation-delay: 2.0s; }
-    .hero-tile:nth-child(4) { animation-delay: 2.15s; }
-    .hero-tile:nth-child(5) { animation-delay: 2.3s; }
 
     @keyframes tileFadeIn {
       from {
@@ -702,6 +684,28 @@
       .score-btn {
         min-height: 70px;
       }
+    }
+
+    .operator-view { overflow-y: auto; }
+    .operator-menu.open { max-height: none; }
+    .menu-item input { min-width: 0; }
+    @media (max-width: 600px) {
+      .operator-top-bar {
+        grid-template-columns: minmax(0, 1fr) auto;
+        padding: 0.4rem;
+      }
+      .top-bar-center { min-width: 0; }
+      .operator-timer-display { font-size: 1.65rem; }
+      .top-bar-controls { grid-column: 1 / -1; }
+      .top-bar-controls .control-btn { flex: 1; }
+      .name-input { min-width: 0; padding-inline: 0.25rem; }
+      .score-details { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+      .detail-item { min-width: 0; padding-inline: 0; }
+      .score-display { padding: 0.3rem; }
+      .main-score { font-size: 3rem; }
+      .scoring-buttons { padding: 0.35rem; }
+      .score-btn { padding-block: 0.35rem; min-height: 48px; }
+      .menu-actions { flex-wrap: wrap; }
     }
 
     /* ========== OLD OPERATOR STYLES (KEPT FOR COMPATIBILITY) ========== */
@@ -1936,245 +1940,38 @@
       }
     }
     
-    /* ========== LOGIN MODAL STYLES ========== */
-    #loginModal {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.9);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      z-index: 5000;
-      animation: fadein 0.3s;
-    }
-    
-    #loginModal.show {
-      display: flex;
-    }
-    
-    .login-container {
-      background: rgba(0,0,0,0.95);
-      border: 2px solid rgba(0, 220, 220, 0.6);
-      border-radius: 20px;
-      padding: 2.5rem 2rem;
-      max-width: 450px;
-      width: 90%;
-      box-shadow: 0 0 30px rgba(0, 220, 220, 0.3);
-      text-align: center;
-    }
-    
-    .login-title {
-      font-size: 2rem;
-      font-weight: 800;
-      text-transform: uppercase;
-      background: linear-gradient(90deg, #00dddd, #ff8008);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-      margin-bottom: 1.5rem;
-    }
-    
-    @supports not (background-clip: text) {
-      .login-title {
-        color: #00dddd;
-        background: none;
-      }
-    }
-    
-    .login-subtitle {
-      color: rgba(255,255,255,0.8);
-      font-size: 1rem;
-      margin-bottom: 2rem;
-      line-height: 1.5;
-    }
-    
-    .login-input {
-      width: 100%;
-      padding: 1rem;
-      border-radius: 10px;
-      border: 2px solid rgba(0, 220, 220, 0.4);
-      background: rgba(0, 0, 0, 0.5);
-      color: #fff;
-      font-size: 1rem;
-      margin-bottom: 1.5rem;
-      text-align: center;
-      outline: none;
-      transition: border-color 0.3s;
-    }
-    
-    .login-input:focus {
-      border-color: rgba(0, 220, 220, 0.8);
-    }
-    
-    .login-input::placeholder {
-      color: rgba(255, 255, 255, 0.5);
-    }
-    
-    .login-btn {
-      background: linear-gradient(90deg, #ff8008, #ffc837);
-      color: #222;
-      border: none;
-      border-radius: 30px;
-      padding: 1rem 2rem;
-      font-size: 1rem;
-      font-weight: 700;
-      cursor: pointer;
-      transition: all 0.2s ease;
-      box-shadow: 0 4px 15px rgba(255, 128, 8, 0.3);
-      width: 100%;
-      margin-bottom: 1rem;
-    }
-    
-    .login-btn:hover {
-      transform: scale(1.03);
-      box-shadow: 0 0 25px rgba(255, 128, 8, 0.5);
-    }
-    
-    .login-btn:active {
-      transform: scale(0.98);
-    }
-    
-    .login-btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-      transform: none;
-    }
-    
-    .login-message {
-      color: #00dddd;
-      font-size: 0.95rem;
-      margin-top: 1rem;
-      min-height: 1.5rem;
-    }
-    
-    .login-message.error {
-      color: #ff4444;
-    }
-    
-    .login-message.success {
-      color: #4eff4e;
-    }
-    
-    .admin-bypass-info {
-      color: rgba(255,255,255,0.6);
-      font-size: 0.85rem;
-      margin-top: 1.5rem;
-      font-style: italic;
-    }
-    
-    /* User info display in top right */
-    #userInfo {
-      position: fixed;
-      bottom: 1rem;
-      right: 1rem;
-      top: auto;
-      background: rgba(0,0,0,0.8);
-      border: 1px solid rgba(0, 220, 220, 0.4);
-      border-radius: 10px;
-      padding: 0.75rem 1rem;
-      display: none;
-      align-items: center;
-      gap: 0.75rem;
-      z-index: 4000;
-      backdrop-filter: blur(5px);
-    }
-    
-    #userInfo.show {
-      display: flex;
-    }
-    
-    .user-email {
-      color: #00dddd;
-      font-size: 0.9rem;
-      font-weight: 600;
-    }
-    
-    .user-admin-badge {
-      background: linear-gradient(90deg, #ff8008, #ffc837);
-      color: #222;
-      padding: 0.25rem 0.5rem;
-      border-radius: 5px;
-      font-size: 0.75rem;
-      font-weight: 700;
-      text-transform: uppercase;
-    }
-    
-    .logout-btn {
-      background: rgba(255, 68, 68, 0.2);
-      border: 1px solid rgba(255, 68, 68, 0.4);
-      color: #ff4444;
-      padding: 0.4rem 0.8rem;
-      border-radius: 8px;
-      font-size: 0.85rem;
-      cursor: pointer;
-      transition: all 0.2s;
-      font-weight: 600;
-    }
-    
-    .logout-btn:hover {
-      background: rgba(255, 68, 68, 0.3);
-      border-color: rgba(255, 68, 68, 0.6);
+    .back-link { background: none; border: 0; width: 100%; padding: 0.6rem; }
+    .hero-tile, .back-link, .mode-btn, .competition-type-btn { font-family: inherit; }
+    .mode-btn span, .competition-type-btn span { display: block; }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 3px solid #fff !important;
+      outline-offset: -3px;
+      box-shadow: 0 0 0 2px #007a86;
     }
   </style>
 </head>
 <body>
-
-  <!-- User Info Display (top right) -->
-  <div id="userInfo">
-    <span class="user-email" id="userEmail"></span>
-    <span class="user-admin-badge" id="adminBadge" style="display:none;">ADMIN</span>
-    <button class="logout-btn" onclick="handleLogout()">Logga ut</button>
-  </div>
-
-  <!-- Login Modal -->
-  <div id="loginModal">
-    <div class="login-container">
-      <h2 class="login-title">KickLab Inloggning</h2>
-      <p class="login-subtitle">
-        Ange din e-postadress för att få en inloggningslänk skickad till dig.
-      </p>
-      <input 
-        type="email" 
-        id="loginEmail" 
-        class="login-input" 
-        placeholder="din.email@exempel.se"
-        autocomplete="email"
-      />
-      <button class="login-btn" onclick="handleSendLoginEmail()" id="sendLoginBtn">
-        Skicka inloggningslänk
-      </button>
-      <div class="login-message" id="loginMessage"></div>
-      <p class="admin-bypass-info">
-        
-      </p>
-    </div>
-  </div>
-
-
-  <div id="loaderOverlay">
-    <div class="spinner"></div>
-  </div>
 
   <div id="startPage" class="page-container">
     <h1 class="kicklab-title" aria-label="Kick Lab">
       <span class="kick">Kick</span><span class="lab">Lab</span>
     </h1>
     <div class="hero-tiles-container">
-      <div class="hero-tile reaktionstest" onclick="showTestPage()">
-        <h2 class="tile-title">Reaktionstest</h2>
-      </div>
-      <div class="hero-tile sparkraknare" onclick="showKickCounterPage()">
-        <h2 class="tile-title">Sparkräknare</h2>
-      </div>
-      <div class="hero-tile sparring" onclick="showKickTrainingIntroPage()">
-        <h2 class="tile-title">Spark träning</h2>
-      </div>
-      <div class="hero-tile tavling" onclick="showCompetitionIntroPage()">
-        <h2 class="tile-title">Tävlingsläge</h2>
-      </div>
-      <div class="hero-tile livescore wide" onclick="showLiveScorePage()">
-        <h2 class="tile-title">Live sparring score</h2>
-      </div>
+      <button type="button" class="hero-tile reaktionstest" onclick="showTestPage()">
+        <span class="tile-title">Reaktionstest</span>
+      </button>
+      <button type="button" class="hero-tile sparkraknare" onclick="showKickCounterPage()">
+        <span class="tile-title">Sparkräknare</span>
+      </button>
+      <button type="button" class="hero-tile sparring" onclick="showKickTrainingIntroPage()">
+        <span class="tile-title">Spark träning</span>
+      </button>
+      <button type="button" class="hero-tile tavling" onclick="showCompetitionIntroPage()">
+        <span class="tile-title">Tävlingsläge</span>
+      </button>
+      <button type="button" class="hero-tile livescore wide" onclick="showLiveScorePage()">
+        <span class="tile-title">Live sparring score</span>
+      </button>
     </div>
   </div>
 
@@ -2195,195 +1992,12 @@
         });
       });
     });
-    window.addEventListener('load', () => {
-      setTimeout(() => { document.getElementById('loaderOverlay').style.display = 'none'; }, 2000);
-    });
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('serviceWorker.js')
         .then(reg => console.log('ServiceWorker registrerad:', reg))
         .catch(err => console.error('ServiceWorker fel:', err));
     }
     
-    /* ==================== FIREBASE AUTHENTICATION INITIALIZATION ==================== */
-    
-    // Initialize Firebase on page load
-    window.addEventListener('load', () => {
-      if (window.FirebaseHelper) {
-        const initialized = window.FirebaseHelper.initializeFirebase();
-        
-        if (initialized) {
-          // Check for admin bypass in URL
-          const hasAdminBypass = window.FirebaseHelper.checkAdminBypass();
-          
-          // Check if we're completing an email sign-in
-          const url = window.location.href;
-          const urlParams = new URLSearchParams(window.location.search);
-          
-          if (urlParams.get('emailSignIn') === 'true') {
-            // Handle email link sign-in
-            window.FirebaseHelper.completeEmailSignIn(url)
-              .then(user => {
-                console.log('Email sign-in successful:', user.email);
-                showMessage('Inloggning lyckades!', 'success');
-                // Clean up URL
-                window.history.replaceState({}, document.title, window.location.pathname);
-              })
-              .catch(error => {
-                console.error('Email sign-in error:', error);
-                showMessage('Inloggning misslyckades: ' + error.message, 'error');
-              });
-          }
-          
-          // Setup auth state observer
-          window.FirebaseHelper.setupAuthObserver((user) => {
-            if (user || hasAdminBypass) {
-              // User is signed in or has admin bypass
-              hideLoginModal();
-              updateUserInfo(user);
-              console.log('User authenticated:', user ? user.email : 'Admin bypass');
-            } else {
-              // No user signed in
-              showLoginModal();
-              hideUserInfo();
-            }
-          });
-        } else {
-          console.warn('Firebase initialization failed, running in offline mode');
-        }
-      } else {
-        console.error('FirebaseHelper not loaded');
-      }
-    });
-    
-    // Login/Logout handlers
-    async function handleSendLoginEmail() {
-      const emailInput = document.getElementById('loginEmail');
-      const email = emailInput.value.trim();
-      const messageEl = document.getElementById('loginMessage');
-      const btn = document.getElementById('sendLoginBtn');
-      
-      if (!email) {
-        showMessage('Vänligen ange en e-postadress', 'error');
-        return;
-      }
-      
-      // Validate email format
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(email)) {
-        showMessage('Vänligen ange en giltig e-postadress', 'error');
-        return;
-      }
-      
-      try {
-        btn.disabled = true;
-        showMessage('Skickar e-post...', '');
-        
-        await window.FirebaseHelper.sendLoginEmail(email);
-        
-        showMessage('✓ Kolla din e-post! Klicka på länken för att logga in.', 'success');
-        emailInput.value = '';
-      } catch (error) {
-        console.error('Login email error:', error);
-        let errorMsg = 'Kunde inte skicka e-post. ';
-        
-        if (error.code === 'auth/invalid-email') {
-          errorMsg += 'Ogiltig e-postadress.';
-        } else if (error.code === 'auth/too-many-requests') {
-          errorMsg += 'För många försök. Försök igen senare.';
-        } else {
-          errorMsg += error.message;
-        }
-        
-        showMessage(errorMsg, 'error');
-      } finally {
-        btn.disabled = false;
-      }
-    }
-    
-    async function handleLogout() {
-      try {
-        await window.FirebaseHelper.signOut();
-        showMessage('Du har loggat ut', 'success');
-        showLoginModal();
-      } catch (error) {
-        console.error('Logout error:', error);
-        showMessage('Kunde inte logga ut', 'error');
-      }
-    }
-    
-    // UI helper functions
-    function showLoginModal() {
-      const modal = document.getElementById('loginModal');
-      if (modal) modal.classList.add('show');
-    }
-    
-    function hideLoginModal() {
-      const modal = document.getElementById('loginModal');
-      if (modal) modal.classList.remove('show');
-    }
-    
-    function showUserInfo() {
-      const userInfo = document.getElementById('userInfo');
-      if (userInfo) userInfo.classList.add('show');
-    }
-    
-    function hideUserInfo() {
-      const userInfo = document.getElementById('userInfo');
-      if (userInfo) userInfo.classList.remove('show');
-    }
-    
-    function updateUserInfo(user) {
-      if (!user) {
-        // Check for admin bypass
-        if (window.FirebaseHelper && window.FirebaseHelper.checkAdminBypass()) {
-          const userEmailEl = document.getElementById('userEmail');
-          const adminBadge = document.getElementById('adminBadge');
-          if (userEmailEl) userEmailEl.textContent = 'Admin (bypass)';
-          if (adminBadge) adminBadge.style.display = 'inline-block';
-          showUserInfo();
-        }
-        return;
-      }
-      
-      const userEmailEl = document.getElementById('userEmail');
-      const adminBadge = document.getElementById('adminBadge');
-      
-      if (userEmailEl) {
-        userEmailEl.textContent = user.email;
-      }
-      
-      if (adminBadge && window.FirebaseHelper && window.FirebaseHelper.isAdmin(user)) {
-        adminBadge.style.display = 'inline-block';
-      } else if (adminBadge) {
-        adminBadge.style.display = 'none';
-      }
-      
-      showUserInfo();
-    }
-    
-    function showMessage(text, type = '') {
-      const messageEl = document.getElementById('loginMessage');
-      if (!messageEl) return;
-      
-      messageEl.textContent = text;
-      messageEl.className = 'login-message';
-      
-      if (type) {
-        messageEl.classList.add(type);
-      }
-    }
-    
-    // Handle Enter key in email input
-    document.addEventListener('DOMContentLoaded', () => {
-      const emailInput = document.getElementById('loginEmail');
-      if (emailInput) {
-        emailInput.addEventListener('keypress', (e) => {
-          if (e.key === 'Enter') {
-            handleSendLoginEmail();
-          }
-        });
-      }
-    });
   </script>
 
   <!-- Reaction test intro page -->
@@ -2403,7 +2017,7 @@
       </div>
       <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 2rem;">
         <button class="reaction-btn" onclick="showReactionTestPage()">STARTA →</button>
-        <a class="back-link" onclick="showStartPage()">← Tillbaka</a>
+        <button type="button" class="back-link" onclick="showStartPage()">← Tillbaka</button>
       </div>
     </div>
   </div>
@@ -2425,6 +2039,7 @@
       </div>
       
       <!-- Manuell justering (dold under auto-kalibrering) -->
+      <button id="retryReactionCalibration" class="reaction-btn" hidden onclick="startReactionCalibration()">FÖRSÖK IGEN</button>
       <div id="reactionManualCalibration" style="display:none;">
         <p style="font-size: 1.1rem; margin: 1rem 0;">Bakgrundsnivå: <span id="reactionBackgroundLevel" style="color: #00dddd; font-weight: bold;">-</span></p>
         
@@ -2442,7 +2057,7 @@
         
         <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 2rem;">
           <button class="reaction-btn" onclick="startReactionTestAfterCalibration()">STARTA →</button>
-          <a class="back-link" onclick="cancelReactionCalibration()">← Tillbaka</a>
+          <button type="button" class="back-link" onclick="cancelReactionCalibration()">← Tillbaka</button>
         </div>
       </div>
       
@@ -2495,7 +2110,7 @@
         <button class="reaction-btn reset-stats-btn" onclick="resetReactionStats()">Nollställ statistik</button>
       </div>
       
-      <a class="back-link" onclick="showTestIntroPage()">← Tillbaka</a>
+      <button type="button" class="back-link" onclick="showTestIntroPage()">← Tillbaka</button>
     </div>
   </div>
 
@@ -2513,7 +2128,7 @@
       </div>
       <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 2rem;">
         <button class="kick-btn" onclick="showKickCalibrationPage()">NÄSTA →</button>
-        <a class="back-link" onclick="showStartPage()">← Tillbaka</a>
+        <button type="button" class="back-link" onclick="showStartPage()">← Tillbaka</button>
       </div>
     </div>
   </div>
@@ -2538,7 +2153,7 @@
         
         <!-- Status -->
         <div style="text-align: center; margin: 2rem 0;">
-          <div id="calibrationStatus" style="font-size: 1.3rem; color: #00dddd; font-weight: 700;">
+          <div id="kickCalibrationStatus" role="status" style="font-size: 1.3rem; color: #00dddd; font-weight: 700;">
             VÄNTAR...
           </div>
           <div id="calibrationThreshold" style="font-size: 1rem; color: rgba(255,255,255,0.7); margin-top: 1rem; min-height: 1.5rem;">
@@ -2547,8 +2162,8 @@
       </div>
       
       <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 2rem;">
-        <button class="kick-btn" onclick="startCalibration()" id="calibrateBtn">STARTA KALIBRERING</button>
-        <a class="back-link" onclick="showKickCounterIntroPage()">← Tillbaka</a>
+        <button class="kick-btn" onclick="startKickCalibration()" id="calibrateBtn">STARTA KALIBRERING</button>
+        <button type="button" class="back-link" onclick="showKickCounterIntroPage()">← Tillbaka</button>
       </div>
     </div>
   </div>
@@ -2556,7 +2171,7 @@
   <!-- Kick Counter - Step 3: Time selection page -->
   <div id="kickTimeSelectionPage" class="page-container" style="display:none;">
     <div class="kick-counter-container">
-      <h2 class="kick-title">VÄL TID</h2>
+      <h2 class="kick-title">VÄLJ TID</h2>
       
       <div style="text-align: center; margin: 2rem 0;">
         <div style="font-size: 1.1rem; color: #00dddd; font-weight: 700; margin-bottom: 2rem;">
@@ -2577,7 +2192,7 @@
       
       <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 2rem;">
         <button class="kick-btn" onclick="startKickCountdown()" id="startKickTestBtn">STARTA →</button>
-        <a class="back-link" onclick="showKickCalibrationPage()">← Tillbaka</a>
+        <button type="button" class="back-link" onclick="showKickCalibrationPage()">← Tillbaka</button>
       </div>
     </div>
   </div>
@@ -2620,7 +2235,7 @@
       <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 2rem;">
         <button class="kick-btn" onclick="stopKickTest()" id="stopKickBtn">STOPPA</button>
         <button class="kick-btn reset-btn" onclick="resetKickStats()">Nollställ statistik</button>
-        <a class="back-link" onclick="showKickTimeSelectionPage()">← Tillbaka</a>
+        <button type="button" class="back-link" onclick="showKickTimeSelectionPage()">← Tillbaka</button>
       </div>
     </div>
   </div>
@@ -2639,7 +2254,7 @@
       </div>
       <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 2rem;">
         <button class="training-btn" onclick="showKickSelectionPage()">NÄSTA →</button>
-        <a class="back-link" onclick="showStartPage()">← Tillbaka</a>
+        <button type="button" class="back-link" onclick="showStartPage()">← Tillbaka</button>
       </div>
     </div>
   </div>
@@ -2707,7 +2322,7 @@
       </div>
       <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 2rem;">
         <button class="training-btn" onclick="showTrainingModeSelectionPage()">NÄSTA →</button>
-        <a class="back-link" onclick="showKickTrainingIntroPage()">← Tillbaka</a>
+        <button type="button" class="back-link" onclick="showKickTrainingIntroPage()">← Tillbaka</button>
       </div>
     </div>
   </div>
@@ -2717,25 +2332,25 @@
     <div class="kick-training-container">
       <h2 class="training-title">VÄLJ LÄGE</h2>
       <div class="mode-grid">
-        <div class="mode-btn" onclick="selectTrainingMode('free')" id="mode-free">
-          <div class="mode-icon">🎯</div>
-          <div class="mode-name">Fri träning</div>
-          <div class="mode-desc">Du väljer tempo med slider, slumpmässiga sparkar</div>
-        </div>
-        <div class="mode-btn" onclick="selectTrainingMode('interval')" id="mode-interval">
-          <div class="mode-icon">⏱️</div>
-          <div class="mode-name">Intervall</div>
-          <div class="mode-desc">20s spark / 10s vila (justerbart), slumpmässiga sparkar</div>
-        </div>
-        <div class="mode-btn" onclick="selectTrainingMode('challenge')" id="mode-challenge">
-          <div class="mode-icon">🔥</div>
-          <div class="mode-name">Utmaning</div>
-          <div class="mode-desc">Tempot ökar gradvis under träningen! Börjar långsamt, blir snabbare</div>
-        </div>
+        <button type="button" class="mode-btn" onclick="selectTrainingMode('free')" id="mode-free">
+          <span class="mode-icon">🎯</span>
+          <span class="mode-name">Fri träning</span>
+          <span class="mode-desc">Du väljer tempo med slider, slumpmässiga sparkar</span>
+        </button>
+        <button type="button" class="mode-btn" onclick="selectTrainingMode('interval')" id="mode-interval">
+          <span class="mode-icon">⏱️</span>
+          <span class="mode-name">Intervall</span>
+          <span class="mode-desc">20s spark / 10s vila (justerbart), slumpmässiga sparkar</span>
+        </button>
+        <button type="button" class="mode-btn" onclick="selectTrainingMode('challenge')" id="mode-challenge">
+          <span class="mode-icon">🔥</span>
+          <span class="mode-name">Utmaning</span>
+          <span class="mode-desc">Tempot ökar gradvis under träningen! Börjar långsamt, blir snabbare</span>
+        </button>
       </div>
       <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 2rem;">
         <button class="training-btn" onclick="showTrainingSettingsPage()">NÄSTA →</button>
-        <a class="back-link" onclick="showKickSelectionPage()">← Tillbaka</a>
+        <button type="button" class="back-link" onclick="showKickSelectionPage()">← Tillbaka</button>
       </div>
     </div>
   </div>
@@ -2782,7 +2397,7 @@
 
       <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 2rem;">
         <button class="training-btn" onclick="startKickTrainingCountdown()">STARTA →</button>
-        <a class="back-link" onclick="showTrainingModeSelectionPage()">← Tillbaka</a>
+        <button type="button" class="back-link" onclick="showTrainingModeSelectionPage()">← Tillbaka</button>
       </div>
     </div>
   </div>
@@ -2808,7 +2423,7 @@
       <!-- Buttons -->
       <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 2rem;">
         <button class="training-btn" onclick="stopKickTraining()" id="stopTrainingBtn">STOPPA</button>
-        <a class="back-link" onclick="showTrainingSettingsPage()">← Tillbaka</a>
+        <button type="button" class="back-link" onclick="showTrainingSettingsPage()">← Tillbaka</button>
       </div>
     </div>
   </div>
@@ -2818,8 +2433,8 @@
     <!-- Sticky Top Bar with Timer and Controls -->
     <div class="operator-top-bar">
       <div class="top-bar-section">
-        <input id="blueNameInput" type="text" value="Blå" class="name-input blue-input" oninput="setLiveScoreNames()" placeholder="Blå"/>
-        <input id="redNameInput" type="text" value="Röd" class="name-input red-input" oninput="setLiveScoreNames()" placeholder="Röd"/>
+        <input aria-label="Namn blå" id="blueNameInput" type="text" value="Blå" class="name-input blue-input" oninput="setLiveScoreNames()" placeholder="Blå"/>
+        <input aria-label="Namn röd" id="redNameInput" type="text" value="Röd" class="name-input red-input" oninput="setLiveScoreNames()" placeholder="Röd"/>
       </div>
       <div class="top-bar-center">
         <div class="operator-timer-display" id="operatorTimer">02:00</div>
@@ -2829,16 +2444,17 @@
         </div>
       </div>
       <div class="top-bar-controls">
-        <button class="control-btn start-btn" onclick="startLiveTimer()" title="Start">▶</button>
-        <button class="control-btn pause-btn" onclick="pauseLiveTimer()" title="Pause">⏸</button>
-        <button class="control-btn end-btn" onclick="endCurrentRound()" title="End Round">⏹</button>
-        <button class="control-btn menu-btn" onclick="toggleOperatorMenu()" title="Menu">☰</button>
+        <button class="control-btn start-btn" onclick="startLiveTimer()" title="Starta klockan" aria-label="Starta klockan">▶</button>
+        <button class="control-btn pause-btn" onclick="pauseLiveTimer()" title="Pausa klockan" aria-label="Pausa klockan">⏸</button>
+        <button class="control-btn end-btn" onclick="endCurrentRound()" title="Avsluta ronden" aria-label="Avsluta ronden">⏹</button>
+        <button class="control-btn menu-btn" onclick="toggleOperatorMenu()" title="Matchmeny" aria-label="Matchmeny">☰</button>
       </div>
     </div>
 
     <!-- Collapsible Settings Menu -->
     <div id="operatorMenu" class="operator-menu" style="display:none;">
       <!-- Session Code Display -->
+      <p role="status" id="remoteStatus" style="text-align:center;margin:0 0 .6rem;color:#ffe092"></p>
       <div id="sessionCodeDisplay" style="background: linear-gradient(90deg, #00dddd, #ff8008); color: #000; padding: 0.8rem; border-radius: 8px; text-align: center; margin-bottom: 0.8rem; font-weight: 800; font-size: 1.1rem; display: none;">
         📱 Session-kod: <span id="displayedSessionCode" style="letter-spacing: 3px;">------</span>
         <button onclick="copySessionCode()" style="background: rgba(0,0,0,0.2); border: none; color: #000; padding: 0.3rem 0.6rem; border-radius: 5px; margin-left: 0.5rem; cursor: pointer; font-weight: 700;">Kopiera</button>
@@ -2847,19 +2463,19 @@
       <div class="menu-grid">
         <div class="menu-item">
           <label>Match</label>
-          <input id="matchTitleInput" type="text" value="Match" oninput="updateMatchTitle()"/>
+          <input aria-label="Matchnamn" id="matchTitleInput" type="text" value="Match" oninput="updateMatchTitle()"/>
         </div>
         <div class="menu-item">
           <label>Rondtid (s)</label>
-          <input id="matchDurationInput" type="number" value="120" min="10" onchange="setMatchDuration()"/>
+          <input aria-label="Rondtid i sekunder" id="matchDurationInput" type="number" value="120" min="10" onchange="setMatchDuration()"/>
         </div>
         <div class="menu-item">
           <label>Paus (s)</label>
-          <input id="restSeconds" type="number" value="30" min="10"/>
+          <input aria-label="Paus i sekunder" id="restSeconds" type="number" value="30" min="10" onchange="setRestTime()"/>
         </div>
         <div class="menu-item">
           <label>Max ronder</label>
-          <input id="totalRoundsInput" type="number" value="3" min="1" max="3" onchange="setTotalRounds()"/>
+          <input aria-label="Max ronder" id="totalRoundsInput" type="number" value="3" min="1" max="3" onchange="setTotalRounds()"/>
         </div>
       </div>
       <div class="menu-actions">
@@ -2991,7 +2607,7 @@
       </div>
       <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 2rem;">
         <button class="competition-btn" onclick="showCompetitionParticipantsPage()">STARTA →</button>
-        <a class="back-link" onclick="showStartPage()">← Tillbaka</a>
+        <button type="button" class="back-link" onclick="showStartPage()">← Tillbaka</button>
       </div>
     </div>
   </div>
@@ -3002,12 +2618,12 @@
       <h2 class="competition-title">DELTAGARE</h2>
       <div style="margin: 2rem 0;">
         <label style="color: #fff; font-weight: 600; display: block; margin-bottom: 1rem;">Antal deltagare (1-10):</label>
-        <input id="competitionCount" type="number" min="1" max="10" value="2" onchange="updateCompetitionNameInputs()" style="width: 100%; padding: 0.8rem; border-radius: 10px; border: 1px solid rgba(0,220,220,0.4); background: rgba(0,0,0,0.5); color: #fff; font-size: 1.1rem; text-align: center;"/>
+        <input aria-label="Antal deltagare" id="competitionCount" type="number" min="1" max="10" value="2" onchange="updateCompetitionNameInputs()" style="width: 100%; padding: 0.8rem; border-radius: 10px; border: 1px solid rgba(0,220,220,0.4); background: rgba(0,0,0,0.5); color: #fff; font-size: 1.1rem; text-align: center;"/>
         <div id="competitionNames" style="margin-top: 1.5rem; display: flex; flex-direction: column; gap: 0.8rem;"></div>
       </div>
       <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 2rem;">
         <button class="competition-btn" onclick="showCompetitionTypePage()">NÄSTA →</button>
-        <a class="back-link" onclick="showCompetitionIntroPage()">← Tillbaka</a>
+        <button type="button" class="back-link" onclick="showCompetitionIntroPage()">← Tillbaka</button>
       </div>
       <div class="competition-buttons-fixed">
         <button class="competition-btn-secondary" onclick="stopCompetition()">STOPPA</button>
@@ -3021,20 +2637,20 @@
     <div class="competition-container">
       <h2 class="competition-title">VÄLJ TÄVLINGSTYP</h2>
       <div class="competition-type-grid" style="margin: 2rem 0;">
-        <div class="competition-type-btn" onclick="selectCompetitionType('random')" id="type-random">
-          <div class="type-icon">🎲</div>
-          <div style="font-size: 1.2rem; font-weight: 700; margin: 0.5rem 0;">SLUMPAD</div>
-          <div style="font-size: 0.9rem; color: rgba(255,255,255,0.8);">Olika sparkar<br/>varje omgång</div>
-        </div>
-        <div class="competition-type-btn" onclick="selectCompetitionType('selected')" id="type-selected">
-          <div class="type-icon">🎯</div>
-          <div style="font-size: 1.2rem; font-weight: 700; margin: 0.5rem 0;">VALD SPARK</div>
-          <div style="font-size: 0.9rem; color: rgba(255,255,255,0.8);">Samma spark<br/>hela tävlingen</div>
-        </div>
+        <button type="button" class="competition-type-btn" onclick="selectCompetitionType('random')" id="type-random">
+          <span class="type-icon">🎲</span>
+          <span style="font-size: 1.2rem; font-weight: 700; margin: 0.5rem 0;">SLUMPAD</span>
+          <span style="font-size: 0.9rem; color: rgba(255,255,255,0.8);">Olika sparkar<br/>varje omgång</span>
+        </button>
+        <button type="button" class="competition-type-btn" onclick="selectCompetitionType('selected')" id="type-selected">
+          <span class="type-icon">🎯</span>
+          <span style="font-size: 1.2rem; font-weight: 700; margin: 0.5rem 0;">VALD SPARK</span>
+          <span style="font-size: 0.9rem; color: rgba(255,255,255,0.8);">Samma spark<br/>hela tävlingen</span>
+        </button>
       </div>
       <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 2rem;">
         <button class="competition-btn" onclick="showCompetitionKickSelectionPage()" id="nextFromTypeBtn">NÄSTA →</button>
-        <a class="back-link" onclick="showCompetitionParticipantsPage()">← Tillbaka</a>
+        <button type="button" class="back-link" onclick="showCompetitionParticipantsPage()">← Tillbaka</button>
       </div>
       <div class="competition-buttons-fixed">
         <button class="competition-btn-secondary" onclick="stopCompetition()">STOPPA</button>
@@ -3106,7 +2722,7 @@
       </div>
       <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 2rem;">
         <button class="competition-btn" onclick="startCompetitionFromKickSelection()">STARTA TÄVLING →</button>
-        <a class="back-link" onclick="showCompetitionTypePage()">← Tillbaka</a>
+        <button type="button" class="back-link" onclick="showCompetitionTypePage()">← Tillbaka</button>
       </div>
       <div class="competition-buttons-fixed">
         <button class="competition-btn-secondary" onclick="stopCompetition()">STOPPA</button>
@@ -3178,7 +2794,7 @@
       </div>
       <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 2rem;">
         <button class="competition-btn" onclick="startCompetitionFromKickSelection()">STARTA TÄVLING →</button>
-        <a class="back-link" onclick="showCompetitionTypePage()">← Tillbaka</a>
+        <button type="button" class="back-link" onclick="showCompetitionTypePage()">← Tillbaka</button>
       </div>
       <div class="competition-buttons-fixed">
         <button class="competition-btn-secondary" onclick="stopCompetition()">STOPPA</button>
@@ -3191,7 +2807,7 @@
   <div id="competitionCalibrationPage" class="page-container" style="display:none;">
     <div class="competition-container">
       <h2 class="competition-title" id="calibrationTitle">🎤 KALIBRERAR...</h2>
-      <p id="calibrationStatus" style="text-align: center; color: #fff; font-size: 1.2rem; margin: 1rem 0;">Mäter bakgrundsljud... Var tyst!</p>
+      <p id="competitionCalibrationStatus" role="status" style="text-align: center; color: #fff; font-size: 1.2rem; margin: 1rem 0;">Mäter bakgrundsljud... Var tyst!</p>
       <p id="calibrationCountdown" style="text-align: center; color: #ff8008; font-size: 3rem; font-weight: 900; margin: 1rem 0;">3</p>
       
       <!-- Ljudmätare -->
@@ -3200,6 +2816,7 @@
       </div>
       
       <!-- Manuell justering (dold under auto-kalibrering) -->
+      <button id="retryCompetitionCalibration" class="competition-btn" style="display:none" onclick="startCompetitionCalibration()">FÖRSÖK IGEN</button>
       <div id="manualCalibration" style="display:none;">
         <p style="text-align: center; color: #fff; margin: 1rem 0;">Bakgrundsnivå: <span id="backgroundLevel">-</span></p>
         
@@ -3309,7 +2926,7 @@
       
       <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 2rem;">
         <button class="competition-btn" onclick="showCompetitionIntroPage()">NY TÄVLING</button>
-        <a class="back-link" onclick="showStartPage()">← Tillbaka till start</a>
+        <button type="button" class="back-link" onclick="showStartPage()">← Tillbaka till start</button>
       </div>
       <div class="competition-buttons-fixed">
         <button class="competition-btn-secondary" onclick="stopCompetition()">STOPPA</button>

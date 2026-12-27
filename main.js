@@ -34,6 +34,16 @@ let roundWins = { red: 0, blue: 0 };
 let matchEnded = false;
 let restTimeLeft = 0;
 let restTimerId = null;
+let roundTransition = null;
+let betweenRounds = false;
+
+function cancelRoundTimers() {
+  clearTimeout(roundTransition);
+  roundTransition = null;
+  clearInterval(restTimerId);
+  restTimerId = null;
+  restTimeLeft = 0;
+}
 let currentHits = { red: { head: 0, body: 0, punch: 0 }, blue: { head: 0, body: 0, punch: 0 } };
 let lastRoundHits = { red: { head: 0, body: 0, punch: 0 }, blue: { head: 0, body: 0, punch: 0 } };
 let totalScore = { red: 0, blue: 0 }; // Cumulative score across all rounds
@@ -68,8 +78,7 @@ function stopAllTests() {
   // Stoppa sparring träning
   stopSparringTraining();
   
-  // Stoppa live score timer
-  pauseLiveTimer();
+  if (isOperatorMode) leaveLiveScore();
   toggleAudienceView(false);
   
   // Stoppa talsyntes
@@ -151,11 +160,7 @@ let reactionAudioContext, reactionAnalyser, reactionMicrophone, reactionDataArra
 let reactionMediaStream = null; // Store stream for proper cleanup
 let reactionTestActive = false;
 let reactionStartTime = null;
-let reactionCanRegisterHit = true;
 let reactionAnimationId = null;
-let reactionCooldownTimer = null; // Store cooldown timeout for cleanup
-const REACTION_THRESHOLD = 50; // Adjustable threshold for kick detection
-const REACTION_COOLDOWN = 300; // ms between hits
 const VOLUME_SCALE_FACTOR = 50; // Scale factor for VU meter display
 const VOLUME_MAX_PERCENTAGE = 100; // Maximum percentage for VU meter
 const WAIT_TIME_MIN = 2000; // Minimum wait time before "GO!" signal (ms)
@@ -180,20 +185,24 @@ let reactionSoundThreshold = 40;
 let isReactionCalibrating = false;
 let reactionCalibrationAnimationId = null;
 
+let reactionCalibrationRun = null;
+let reactionRun = null;
+
+function signalPeak(samples) {
+  let peak = 0;
+  for (const sample of samples) peak = Math.max(peak, Math.abs(sample - 128));
+  return peak;
+}
+
+function calibratedLevel(background) {
+  return Math.min(80, Math.max(40, background + 25));
+}
+
 function showTestIntroPage() {
-  const startPage = document.getElementById("startPage");
-  const testIntroPage = document.getElementById("testIntroPage");
-  const testPage = document.getElementById("testPage");
-  const kickCounterPage = document.getElementById("kickCounterPage");
-  
-  if (startPage) startPage.style.display = "none";
-  if (testIntroPage) testIntroPage.style.display = "block";
-  if (testPage) testPage.style.display = "none";
-  if (kickCounterPage) kickCounterPage.style.display = "none";
-  
-  const liveScorePage = document.getElementById("liveScorePage");
-  if (liveScorePage) liveScorePage.style.display = "none";
-  pauseLiveTimer();
+  stopReactionCalibration();
+  stopReactionTest();
+  hideAllPages();
+  document.getElementById("testIntroPage").style.display = "block";
 }
 
 // Alias for compatibility with HTML onclick
@@ -207,6 +216,9 @@ function showReactionTestPage() {
 
 // Starta kalibrering för reaktionstest
 async function startReactionCalibration() {
+  if (reactionCalibrationRun) return;
+  const run = reactionCalibrationRun = { timer: null };
+  document.getElementById('retryReactionCalibration').hidden = true;
   hideAllPages();
   document.getElementById('reactionCalibrationPage').style.display = 'block';
   
@@ -218,7 +230,12 @@ async function startReactionCalibration() {
   try {
     // Starta mikrofon
     reactionCalibrationAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    reactionCalibrationMediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (run !== reactionCalibrationRun) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    reactionCalibrationMediaStream = stream;
     const source = reactionCalibrationAudioCtx.createMediaStreamSource(reactionCalibrationMediaStream);
     reactionCalibrationAnalyser = reactionCalibrationAudioCtx.createAnalyser();
     reactionCalibrationAnalyser.fftSize = 2048;
@@ -234,11 +251,7 @@ async function startReactionCalibration() {
       if (!isReactionCalibrating) return;
       
       reactionCalibrationAnalyser.getByteTimeDomainData(reactionCalibrationDataArray);
-      let max = 0;
-      for (let i = 0; i < reactionCalibrationDataArray.length; i++) {
-        const value = Math.abs(reactionCalibrationDataArray[i] - 128);
-        if (value > max) max = value;
-      }
+      const max = signalPeak(reactionCalibrationDataArray);
       
       // Uppdatera max-nivå
       if (max > maxLevel) maxLevel = max;
@@ -253,33 +266,46 @@ async function startReactionCalibration() {
     
     // Countdown
     document.getElementById('reactionCalibrationCountdown').textContent = countdown;
-    const countdownInterval = setInterval(() => {
+    run.timer = setInterval(() => {
       countdown--;
       document.getElementById('reactionCalibrationCountdown').textContent = countdown;
       
       if (countdown <= 0) {
-        clearInterval(countdownInterval);
+        clearInterval(run.timer);
         finishReactionCalibration(maxLevel);
       }
     }, 1000);
     
   } catch (err) {
-    document.getElementById('reactionCalibrationStatus').textContent = 'Mikrofon krävs för reaktionstestet.';
+    if (run === reactionCalibrationRun) rejectReactionCalibration('Kontrollera mikrofonåtkomsten och försök igen.');
   }
 }
 
+function rejectReactionCalibration(message) {
+  stopReactionCalibration();
+  document.getElementById('reactionCalibrationTitle').textContent = 'KALIBRERING AVBRUTEN';
+  document.getElementById('reactionCalibrationStatus').textContent = message;
+  document.getElementById('reactionCalibrationCountdown').style.display = 'none';
+  document.getElementById('retryReactionCalibration').hidden = false;
+}
+
 function finishReactionCalibration(maxLevel) {
+  if (!reactionCalibrationRun) return;
+  clearInterval(reactionCalibrationRun.timer);
+  cancelAnimationFrame(reactionCalibrationAnimationId);
   reactionBackgroundNoiseLevel = maxLevel;
-  
-  // Sätt tröskel till bakgrund + marginal
-  reactionSoundThreshold = Math.max(40, reactionBackgroundNoiseLevel + 25);
-  
+  reactionSoundThreshold = calibratedLevel(maxLevel);
+  document.getElementById('reactionSensitivitySlider').value = reactionSoundThreshold;
+  document.getElementById('reactionThresholdDisplay').textContent = reactionSoundThreshold;
+  if (maxLevel + 25 > 80) {
+    rejectReactionCalibration('För högt bakgrundsljud. Kalibrera igen när det är tystare.');
+    return;
+  }
+
   document.getElementById('reactionCalibrationTitle').textContent = '✅ KALIBRERING KLAR';
   document.getElementById('reactionCalibrationStatus').textContent = '';
   document.getElementById('reactionCalibrationCountdown').style.display = 'none';
   document.getElementById('reactionBackgroundLevel').textContent = reactionBackgroundNoiseLevel;
-  document.getElementById('reactionSensitivitySlider').value = reactionSoundThreshold;
-  document.getElementById('reactionThresholdDisplay').textContent = reactionSoundThreshold;
   document.getElementById('reactionManualCalibration').style.display = 'block';
   
   // Fortsätt visa ljudmätare för test
@@ -287,11 +313,7 @@ function finishReactionCalibration(maxLevel) {
     if (!isReactionCalibrating) return;
     
     reactionCalibrationAnalyser.getByteTimeDomainData(reactionCalibrationDataArray);
-    let max = 0;
-    for (let i = 0; i < reactionCalibrationDataArray.length; i++) {
-      const value = Math.abs(reactionCalibrationDataArray[i] - 128);
-      if (value > max) max = value;
-    }
+    const max = signalPeak(reactionCalibrationDataArray);
     
     const percentage = Math.min(100, (max / 128) * 100);
     document.getElementById('reactionCalibrationSoundLevel').style.width = percentage + '%';
@@ -310,6 +332,12 @@ function finishReactionCalibration(maxLevel) {
 
 // Stoppa kalibrering
 function stopReactionCalibration() {
+  clearInterval(reactionCalibrationRun?.timer);
+  reactionCalibrationRun = null;
+  if (reactionCalibrationAudioCtx) {
+    reactionCalibrationAudioCtx.close().catch(() => {});
+    reactionCalibrationAudioCtx = null;
+  }
   isReactionCalibrating = false;
   if (reactionCalibrationAnimationId) cancelAnimationFrame(reactionCalibrationAnimationId);
   if (reactionCalibrationMediaStream) {
@@ -320,21 +348,11 @@ function stopReactionCalibration() {
 
 // Navigate back from calibration
 function cancelReactionCalibration() {
-  stopReactionCalibration();
   showTestIntroPage();
 }
 
-// Starta reaktionstest efter kalibrering
 function startReactionTestAfterCalibration() {
-  isReactionCalibrating = false;
-  if (reactionCalibrationAnimationId) cancelAnimationFrame(reactionCalibrationAnimationId);
-  
-  // Stäng kalibrerings-mikrofon (vi öppnar en ny i testet)
-  if (reactionCalibrationMediaStream) {
-    reactionCalibrationMediaStream.getTracks().forEach(track => track.stop());
-    reactionCalibrationMediaStream = null;
-  }
-  
+  stopReactionCalibration();
   // Gå till testsidan
   hideAllPages();
   document.getElementById('testPage').style.display = 'block';
@@ -407,27 +425,27 @@ function updateStatus(text, color = "#00dddd") {
 }
 
 // Countdown function with sound
-async function startCountdown() {
+async function startCountdown(run) {
   // Visa "3"
   updateStatus("3", "#00dddd");
   playBeep(COUNTDOWN_FREQUENCY, COUNTDOWN_DURATION); // Låg ton
   await sleep(1000);
   
-  if (!reactionTestActive) return;
+  if (run !== reactionRun) return;
   
   // Visa "2"
   updateStatus("2", "#00dddd");
   playBeep(COUNTDOWN_FREQUENCY, COUNTDOWN_DURATION); // Låg ton
   await sleep(1000);
   
-  if (!reactionTestActive) return;
+  if (run !== reactionRun) return;
   
   // Visa "1"
   updateStatus("1", "#00dddd");
   playBeep(COUNTDOWN_FREQUENCY, COUNTDOWN_DURATION); // Låg ton
   await sleep(1000);
   
-  if (!reactionTestActive) return;
+  if (run !== reactionRun) return;
   
   // Visa "GÅ!" + hög beep
   updateStatus("GÅ!", "#ff8008");
@@ -439,17 +457,19 @@ async function startCountdown() {
 }
 
 async function startReactionTest() {
+  if (reactionRun) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     document.getElementById("statusText").textContent = "Mikrofon krävs för testet.";
     return;
   }
   
+  const run = reactionRun = {};
+  document.getElementById("startBtn").disabled = true;
   try {
-    // Initialize audio
-    await initReactionAudio();
+    await initReactionAudio(run);
+    if (run !== reactionRun) return;
     
     reactionTestActive = true;
-    reactionCanRegisterHit = true;
     
     // Update UI
     document.getElementById("timeValue").textContent = "0.000";
@@ -458,27 +478,27 @@ async function startReactionTest() {
     document.getElementById("stopBtn").style.opacity = "1";
     
     // Start countdown with sound
-    await startCountdown();
+    await startCountdown(run);
     
   } catch (error) {
+    if (run !== reactionRun) return;
+    stopReactionTest();
     document.getElementById("statusText").textContent = "Mikrofon behövs för testet.";
-    reactionTestActive = false;
   }
 }
 
-async function initReactionAudio() {
-  // Clean up existing audio context if it exists
-  if (reactionAudioContext && reactionAudioContext.state !== 'closed') {
-    await reactionAudioContext.close();
-  }
-  
+async function initReactionAudio(run) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  if (run !== reactionRun) {
+    stream.getTracks().forEach(track => track.stop());
+    return;
+  }
   reactionMediaStream = stream; // Store for cleanup
   reactionAudioContext = new (window.AudioContext || window.webkitAudioContext)();
   reactionAnalyser = reactionAudioContext.createAnalyser();
   reactionMicrophone = reactionAudioContext.createMediaStreamSource(stream);
   reactionMicrophone.connect(reactionAnalyser);
-  reactionAnalyser.fftSize = 256;
+  reactionAnalyser.fftSize = 2048;
   const bufferLength = reactionAnalyser.frequencyBinCount;
   reactionDataArray = new Uint8Array(bufferLength);
 }
@@ -488,24 +508,17 @@ function checkReactionVolume() {
   
   reactionAnalyser.getByteTimeDomainData(reactionDataArray);
   
-  let sum = 0;
-  for (let i = 0; i < reactionDataArray.length; i++) {
-    sum += Math.abs(reactionDataArray[i] - 128);
-  }
-  const volume = sum / reactionDataArray.length;
-  
+  const volume = signalPeak(reactionDataArray);
+
   // Update VU-meter visually
   updateReactionVolumeMeter(volume);
   
-  // Check if sound is above calibrated threshold and cooldown has passed
-  if (volume > reactionSoundThreshold && reactionCanRegisterHit && reactionStartTime) {
+  // Use the same peak measurement as calibration
+  if (volume > reactionSoundThreshold && reactionStartTime) {
     registerReactionHit();
-    reactionCanRegisterHit = false;
-    reactionCooldownTimer = setTimeout(() => {
-      reactionCanRegisterHit = true;
-    }, REACTION_COOLDOWN);
+    return;
   }
-  
+
   if (reactionTestActive) {
     reactionAnimationId = requestAnimationFrame(checkReactionVolume);
   }
@@ -540,22 +553,17 @@ function registerReactionHit() {
   // Save result
   saveReactionResult(reactionTime);
   
-  // Stop test (async but don't await to allow UI updates to happen)
-  stopReactionTest();
+  stopReactionTest(true);
 }
 
-async function stopReactionTest() {
+function stopReactionTest(hit = false) {
+  const wasRunning = !!reactionRun;
+  reactionRun = null;
   reactionTestActive = false;
   
   if (reactionAnimationId) {
     cancelAnimationFrame(reactionAnimationId);
     reactionAnimationId = null;
-  }
-  
-  // Cancel cooldown timer if active
-  if (reactionCooldownTimer) {
-    clearTimeout(reactionCooldownTimer);
-    reactionCooldownTimer = null;
   }
   
   // Properly clean up media stream
@@ -564,26 +572,22 @@ async function stopReactionTest() {
     reactionMediaStream = null;
   }
   
-  // Close audio context to free resources (await to prevent timing issues)
-  if (reactionAudioContext && reactionAudioContext.state !== 'closed') {
-    try {
-      await reactionAudioContext.close();
-    } catch (e) {
-      // Ignore errors during cleanup
-    }
+  if (reactionAudioContext) {
+    reactionAudioContext.close().catch(() => {});
     reactionAudioContext = null;
   }
-  
+
   // Update UI
   const startBtn = document.getElementById("startBtn");
   const stopBtn = document.getElementById("stopBtn");
-  if (startBtn) startBtn.style.opacity = "1";
+  if (startBtn) { startBtn.disabled = false; startBtn.style.opacity = "1"; }
   if (stopBtn) stopBtn.style.opacity = "0.5";
   
-  if (!reactionStartTime) {
+  if (wasRunning && !hit) {
+    updateStatus("0.000");
     const statusText = document.getElementById("statusText");
     if (statusText) {
-      statusText.textContent = "Test stoppad.";
+      statusText.textContent = "Testet stoppat.";
       statusText.style.color = "#00dddd";
     }
   }
@@ -604,19 +608,6 @@ function saveReactionResult(time) {
   if (!reactionBestTime || time < reactionBestTime) {
     reactionBestTime = time;
     localStorage.setItem("reactionBestTime", reactionBestTime);
-  }
-  
-  // Calculate average
-  const avgTime = calculateAverage(reactionResults);
-  
-  // Save to Firestore (async, doesn't block)
-  if (window.FirebaseHelper) {
-    window.FirebaseHelper.saveReactionResult(
-      time, 
-      reactionBestTime, 
-      avgTime, 
-      reactionResults.length
-    ).catch(err => console.error('Failed to save reaction result to Firestore:', err));
   }
   
   loadReactionStats();
@@ -693,7 +684,8 @@ let kickCooldownTimer = null;
 let kickRecentResults = JSON.parse(localStorage.getItem("kickRecentResults")) || [];
 let bestKickCount = parseInt(localStorage.getItem("bestKickCount")) || 0;
 let kickSelectedTime = 15;
-let kickCalibrating = false;
+let kickCalibration = null;
+let kickRun = null;
 
 // Show intro page
 function showKickCounterPage() {
@@ -708,7 +700,7 @@ function showKickCalibrationPage() {
   hideAllPages();
   document.getElementById("kickCalibrationPage").style.display = "block";
   // Reset calibration status
-  const statusEl = document.getElementById("calibrationStatus");
+  const statusEl = document.getElementById("kickCalibrationStatus");
   const thresholdEl = document.getElementById("calibrationThreshold");
   const calibrateBtn = document.getElementById("calibrateBtn");
   if (statusEl) statusEl.textContent = "VÄNTAR...";
@@ -721,6 +713,7 @@ function showKickCalibrationPage() {
 
 // Show time selection page
 function showKickTimeSelectionPage() {
+  stopKickTest(false);
   hideAllPages();
   document.getElementById("kickTimeSelectionPage").style.display = "block";
   // Display threshold
@@ -748,6 +741,7 @@ function showKickCounterIntroPage() {
 
 // Hide all kick counter pages
 function hideAllPages() {
+  cancelKickCalibration();
   const allPages = [
     // Huvudmeny
     "startPage",
@@ -800,14 +794,18 @@ function hideAllPages() {
 }
 
 // Initialize audio for kick detection
-async function initKickAudio() {
+async function initKickAudio(run = null) {
   // Clean up existing audio context if it exists
   if (kickAudioContext && kickAudioContext.state !== 'closed') {
     await kickAudioContext.close();
   }
   
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  kickMediaStream = stream; // Store for cleanup
+  if (run && run !== kickCalibration && run !== kickRun) {
+    stream.getTracks().forEach(track => track.stop());
+    return;
+  }
+  kickMediaStream = stream;
   kickAudioContext = new (window.AudioContext || window.webkitAudioContext)();
   kickAnalyser = kickAudioContext.createAnalyser();
   kickMicrophone = kickAudioContext.createMediaStreamSource(stream);
@@ -841,78 +839,70 @@ function updateKickVolumeMeter(volume, elementId) {
 }
 
 // Start calibration
-async function startCalibration() {
-  const statusEl = document.getElementById("calibrationStatus");
-  const thresholdEl = document.getElementById("calibrationThreshold");
-  const calibrateBtn = document.getElementById("calibrateBtn");
-  
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    if (statusEl) statusEl.textContent = "Mikrofon krävs för testet.";
-    return;
-  }
-  
+function cancelKickCalibration() {
+  if (!kickCalibration) return;
+  cancelAnimationFrame(kickCalibration.frame);
+  clearTimeout(kickCalibration.advance);
+  kickCalibration = null;
+  cleanupKickAudio();
+}
+
+async function startKickCalibration() {
+  if (kickCalibration) return;
+  const run = kickCalibration = { frame: null, advance: null };
+  const button = document.getElementById("calibrateBtn");
+  const status = document.getElementById("kickCalibrationStatus");
+  button.disabled = true;
+  button.style.opacity = "0.5";
+  status.textContent = "Väntar på mikrofonen…";
+  document.getElementById("calibrationThreshold").textContent = "";
+  updateKickVolumeMeter(0, "calibrationVolumeMeter");
+
   try {
-    kickCalibrating = true;
-    if (calibrateBtn) {
-      calibrateBtn.disabled = true;
-      calibrateBtn.style.opacity = "0.5";
-    }
-    
-    if (statusEl) statusEl.textContent = "Sparka EN gång...";
-    if (thresholdEl) thresholdEl.textContent = "";
-    
-    // Initialize audio
-    await initKickAudio();
-    
-    let maxVolume = 0;
-    const startTime = Date.now();
-    let calibrationFrameId = null;
-    
-    // Listen for CALIBRATION_DURATION to find max volume using requestAnimationFrame
-    const calibrateVolume = () => {
-      if (Date.now() - startTime < CALIBRATION_DURATION) {
-        const volume = getCurrentKickVolume();
-        updateKickVolumeMeter(volume, "calibrationVolumeMeter");
-        if (volume > maxVolume) {
-          maxVolume = volume;
-        }
-        calibrationFrameId = requestAnimationFrame(calibrateVolume);
+    await initKickAudio(run);
+    if (run !== kickCalibration) return;
+    status.textContent = "Sparka en gång inom 3 sekunder.";
+    let peak = 0;
+    const start = Date.now();
+    function measure() {
+      if (run !== kickCalibration) return;
+      const volume = getCurrentKickVolume();
+      updateKickVolumeMeter(volume, "calibrationVolumeMeter");
+      peak = Math.max(peak, volume);
+      if (Date.now() - start < CALIBRATION_DURATION) {
+        run.frame = requestAnimationFrame(measure);
       } else {
-        // Calibration complete
-        finishCalibration(maxVolume, statusEl, thresholdEl);
+        finishKickCalibration(run, peak);
       }
-    };
-    
-    calibrateVolume();
-    
-  } catch (error) {
-    if (statusEl) statusEl.textContent = "Mikrofon behövs för kalibrering.";
-    kickCalibrating = false;
-    if (calibrateBtn) {
-      calibrateBtn.disabled = false;
-      calibrateBtn.style.opacity = "1";
     }
+    measure();
+  } catch (error) {
+    if (run !== kickCalibration) return;
+    cancelKickCalibration();
+    status.textContent = "Kontrollera mikrofonåtkomsten och försök igen.";
+    button.disabled = false;
+    button.style.opacity = "1";
   }
 }
 
-// Finish calibration and set threshold
-async function finishCalibration(maxVolume, statusEl, thresholdEl) {
-  // Set threshold to THRESHOLD_PERCENTAGE of calibration kick
-  kickCalibrationThreshold = Math.max(maxVolume * THRESHOLD_PERCENTAGE, MIN_THRESHOLD);
-  
-  // Show completion
-  if (statusEl) statusEl.textContent = "✓ Kalibrerad!";
-  if (thresholdEl) {
-    thresholdEl.textContent = `Tröskel: ${kickCalibrationThreshold.toFixed(1)}`;
+function finishKickCalibration(run, peak) {
+  cleanupKickAudio();
+  const status = document.getElementById("kickCalibrationStatus");
+  if (peak <= MIN_THRESHOLD) {
+    kickCalibration = null;
+    status.textContent = "Ingen tydlig spark hördes. Försök igen.";
+    const button = document.getElementById("calibrateBtn");
+    button.disabled = false;
+    button.style.opacity = "1";
+    return;
   }
-  
-  // Clean up audio
-  await cleanupKickAudio();
-  
-  kickCalibrating = false;
-  
-  // Auto-advance to time selection after 1 second
-  setTimeout(() => {
+  kickCalibrationThreshold = Math.max(peak * THRESHOLD_PERCENTAGE, MIN_THRESHOLD);
+  status.textContent = "✓ Kalibrerad!";
+  document.getElementById("calibrationThreshold").textContent =
+    `Tröskel: ${kickCalibrationThreshold.toFixed(1)}`;
+  run.advance = setTimeout(() => {
+    if (run !== kickCalibration) return;
+    kickCalibration = null;
     showKickTimeSelectionPage();
   }, 1000);
 }
@@ -939,6 +929,8 @@ function selectKickTime(seconds) {
 
 // Start countdown before kick test
 async function startKickCountdown() {
+  if (kickRun) return;
+  const run = kickRun = {};
   showKickTestPage();
   
   // Reset display
@@ -952,24 +944,29 @@ async function startKickCountdown() {
   
   try {
     // Initialize audio
-    await initKickAudio();
+    await initKickAudio(run);
+    if (run !== kickRun) return;
     
     // Countdown: 3... 2... 1... GÅ!
     if (countDisplay) countDisplay.textContent = "3";
     playBeep(COUNTDOWN_FREQUENCY, COUNTDOWN_DURATION);
     await sleep(1000);
+    if (run !== kickRun) return;
     
     if (countDisplay) countDisplay.textContent = "2";
     playBeep(COUNTDOWN_FREQUENCY, COUNTDOWN_DURATION);
     await sleep(1000);
+    if (run !== kickRun) return;
     
     if (countDisplay) countDisplay.textContent = "1";
     playBeep(COUNTDOWN_FREQUENCY, COUNTDOWN_DURATION);
     await sleep(1000);
+    if (run !== kickRun) return;
     
     if (countDisplay) countDisplay.textContent = "GÅ!";
     playBeep(GO_FREQUENCY, GO_DURATION);
     await sleep(500);
+    if (run !== kickRun) return;
     
     // Reset count and start test
     kickCount = 0;
@@ -978,6 +975,8 @@ async function startKickCountdown() {
     startActualKickTest();
     
   } catch (error) {
+    if (run !== kickRun) return;
+    stopKickTest(false);
     if (countDisplay) countDisplay.textContent = "Mikrofon krävs";
   }
 }
@@ -1029,54 +1028,24 @@ function checkForKick() {
 }
 
 // End kick test
-async function endKickTest() {
-  kickTestActive = false;
-  clearInterval(kickTestInterval);
-  if (kickAnimationId) {
-    cancelAnimationFrame(kickAnimationId);
-    kickAnimationId = null;
-  }
-  if (kickCooldownTimer) {
-    clearTimeout(kickCooldownTimer);
-    kickCooldownTimer = null;
-  }
-  
-  // Clean up audio
-  await cleanupKickAudio();
-  
-  // Play end beep
+function endKickTest() {
+  if (!kickTestActive) return;
+  stopKickTest();
   playEndBeep();
-  
-  // Save result
-  saveKickResult(kickCount);
-  
-  // Show final count for a moment
-  const countDisplay = document.getElementById("kickCountDisplay");
-  if (countDisplay) {
-    countDisplay.textContent = kickCount.toString();
-  }
 }
 
-// Stop kick test manually
-async function stopKickTest() {
-  if (!kickTestActive) return;
-  
+function stopKickTest(save = true) {
+  if (!kickRun && !kickTestActive) return;
+  const completed = kickTestActive;
+  kickRun = null;
   kickTestActive = false;
   clearInterval(kickTestInterval);
-  if (kickAnimationId) {
-    cancelAnimationFrame(kickAnimationId);
-    kickAnimationId = null;
-  }
-  if (kickCooldownTimer) {
-    clearTimeout(kickCooldownTimer);
-    kickCooldownTimer = null;
-  }
-  
-  // Clean up audio
-  await cleanupKickAudio();
-  
-  // Save result
-  saveKickResult(kickCount);
+  cancelAnimationFrame(kickAnimationId);
+  clearTimeout(kickCooldownTimer);
+  cleanupKickAudio();
+  const display = document.getElementById("kickCountDisplay");
+  if (display) display.textContent = completed ? String(kickCount) : "Avbrutet";
+  if (completed && save) saveKickResult(kickCount);
 }
 
 // Clean up audio resources
@@ -1090,11 +1059,12 @@ async function cleanupKickAudio() {
   // Close audio context
   if (kickAudioContext && kickAudioContext.state !== 'closed') {
     try {
-      await kickAudioContext.close();
+      const context = kickAudioContext;
+      kickAudioContext = null;
+      await context.close();
     } catch (e) {
       // Ignore errors during cleanup
     }
-    kickAudioContext = null;
   }
 }
 
@@ -1109,20 +1079,6 @@ function saveKickResult(count) {
     localStorage.setItem("bestKickCount", bestKickCount);
     const cheerSound = document.getElementById("cheerSound");
     if (cheerSound) cheerSound.play().catch(() => {});
-  }
-  
-  // Calculate average using helper function
-  const avgCount = calculateAverage(kickRecentResults);
-  
-  // Save to Firestore (async, doesn't block)
-  if (window.FirebaseHelper) {
-    window.FirebaseHelper.saveKickResult(
-      count,
-      kickTestDuration,
-      bestKickCount,
-      avgCount,
-      kickRecentResults.length
-    ).catch(err => console.error('Failed to save kick result to Firestore:', err));
   }
   
   loadKickStats();
@@ -1177,6 +1133,7 @@ let backgroundNoiseLevel = 0;
 let soundThreshold = 40;
 let isCalibrating = false;
 let calibrationAnimationId = null;
+let competitionCalibration = null;
 
 // Timer-variabler
 let competitionTimerInterval = null;
@@ -1214,8 +1171,8 @@ function showCompetitionParticipantsPage() {
 function showCompetitionTypePage() {
   hideAllCompetitionPages();
   // Validate participants
-  const count = parseInt(document.getElementById("competitionCount").value, 10) || 0;
-  if (count < 1 || count > 10) {
+  const count = Number(document.getElementById("competitionCount").value);
+  if (!Number.isInteger(count) || count < 1 || count > 10) {
     alert("Välj mellan 1 och 10 deltagare.");
     showCompetitionParticipantsPage();
     return;
@@ -1236,19 +1193,13 @@ function showCompetitionTypePage() {
   }
   
   document.getElementById("competitionTypePage").style.display = "block";
-  // Select default type
-  selectCompetitionType('random');
+  selectCompetitionType(competitionType);
 }
 
 function showCompetitionKickSelectionPage() {
   if (competitionType === 'random') {
     hideAllCompetitionPages();
     document.getElementById("competitionKickSelectionPage").style.display = "block";
-    // Ensure all kicks are checked by default
-    for (let i = 0; i < competitionKicks.length; i++) {
-      const checkbox = document.getElementById(`compKick${i}`);
-      if (checkbox) checkbox.checked = true;
-    }
   } else if (competitionType === 'selected') {
     hideAllCompetitionPages();
     document.getElementById("competitionSingleKickPage").style.display = "block";
@@ -1275,6 +1226,8 @@ function selectCompetitionType(type) {
   const selectedBtn = document.getElementById('type-selected');
   
   if (randomBtn && selectedBtn) {
+    randomBtn.setAttribute('aria-pressed', type === 'random');
+    selectedBtn.setAttribute('aria-pressed', type === 'selected');
     if (type === 'random') {
       randomBtn.classList.add('selected');
       selectedBtn.classList.remove('selected');
@@ -1286,15 +1239,16 @@ function selectCompetitionType(type) {
 }
 
 function updateCompetitionNameInputs() {
-  const count = parseInt(document.getElementById("competitionCount").value, 10) || 2;
+  const count = Number(document.getElementById("competitionCount").value);
+  if (!Number.isInteger(count) || count < 1 || count > 10) return;
   const container = document.getElementById("competitionNames");
-  container.innerHTML = "";
-  
-  for (let i = 0; i < count; i++) {
+  while (container.childElementCount > count) container.lastElementChild.remove();
+  for (let i = container.childElementCount; i < count; i++) {
     const input = document.createElement("input");
     input.type = "text";
     input.placeholder = `Deltagare ${i + 1}`;
     input.id = `participant-${i}`;
+    input.setAttribute("aria-label", input.placeholder);
     input.style.width = "100%";
     input.style.padding = "0.8rem";
     input.style.borderRadius = "10px";
@@ -1339,22 +1293,48 @@ function startCompetitionFromKickSelection() {
   competitionActive = true;
   
   // Start calibration before first round
-  startCalibration();
+  startCompetitionCalibration();
 }
 
 // Starta kalibrering
-async function startCalibration() {
+function cancelCompetitionCalibration() {
+  if (!competitionCalibration) return;
+  clearInterval(competitionCalibration.timer);
+  competitionCalibration = null;
+  isCalibrating = false;
+  cancelAnimationFrame(calibrationAnimationId);
+  calibrationMediaStream?.getTracks().forEach(track => track.stop());
+  calibrationMediaStream = null;
+  if (calibrationAudioCtx && calibrationAudioCtx.state !== 'closed') {
+    calibrationAudioCtx.close().catch(() => {});
+  }
+  calibrationAudioCtx = null;
+}
+
+async function startCompetitionCalibration() {
+  if (competitionCalibration) return;
+  const run = competitionCalibration = { timer: null };
+  competitionActive = true;
+  const retry = document.getElementById('retryCompetitionCalibration');
+  retry.style.display = 'none';
+  document.getElementById('calibrationCountdown').textContent = '';
+
   hideAllCompetitionPages();
   document.getElementById('competitionCalibrationPage').style.display = 'block';
   
   document.getElementById('calibrationTitle').textContent = '🎤 KALIBRERAR...';
-  document.getElementById('calibrationStatus').textContent = 'Mäter bakgrundsljud... Var tyst!';
+  document.getElementById('competitionCalibrationStatus').textContent = 'Mäter bakgrundsljud... Var tyst!';
   document.getElementById('manualCalibration').style.display = 'none';
   
   try {
     // Starta mikrofon
     calibrationAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    calibrationMediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (run !== competitionCalibration) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    calibrationMediaStream = stream;
     const source = calibrationAudioCtx.createMediaStreamSource(calibrationMediaStream);
     calibrationAnalyser = calibrationAudioCtx.createAnalyser();
     calibrationAnalyser.fftSize = 2048;
@@ -1370,11 +1350,7 @@ async function startCalibration() {
       if (!isCalibrating) return;
       
       calibrationAnalyser.getByteTimeDomainData(calibrationDataArray);
-      let max = 0;
-      for (let i = 0; i < calibrationDataArray.length; i++) {
-        const value = Math.abs(calibrationDataArray[i] - 128);
-        if (value > max) max = value;
-      }
+      const max = signalPeak(calibrationDataArray);
       
       // Uppdatera max-nivå
       if (max > maxLevel) maxLevel = max;
@@ -1389,31 +1365,44 @@ async function startCalibration() {
     
     // Countdown
     document.getElementById('calibrationCountdown').textContent = countdown;
-    const countdownInterval = setInterval(() => {
+    run.timer = setInterval(() => {
       countdown--;
       document.getElementById('calibrationCountdown').textContent = countdown;
       
       if (countdown <= 0) {
-        clearInterval(countdownInterval);
-        finishCalibration(maxLevel);
+        clearInterval(run.timer);
+        finishCompetitionCalibration(maxLevel);
       }
     }, 1000);
     
   } catch (err) {
-    document.getElementById('calibrationStatus').textContent = 'Mikrofon krävs för tävlingsläget.';
+    if (run !== competitionCalibration) return;
+    cancelCompetitionCalibration();
+    document.getElementById('calibrationTitle').textContent = 'KALIBRERING AVBRUTEN';
+    document.getElementById('competitionCalibrationStatus').textContent = 'Mikrofon krävs för tävlingsläget. Kontrollera mikrofonåtkomsten.';
+    retry.style.display = 'block';
     competitionActive = false;
   }
 }
 
-function finishCalibration(maxLevel) {
+function finishCompetitionCalibration(maxLevel) {
   isCalibrating = false;
   backgroundNoiseLevel = maxLevel;
   
   // Sätt tröskel till bakgrund + marginal
-  soundThreshold = Math.max(40, backgroundNoiseLevel + 25);
+  soundThreshold = calibratedLevel(backgroundNoiseLevel);
+  if (maxLevel + 25 > 80) {
+    cancelCompetitionCalibration();
+    competitionActive = false;
+    document.getElementById('calibrationTitle').textContent = 'KALIBRERING AVBRUTEN';
+    document.getElementById('competitionCalibrationStatus').textContent = 'För högt bakgrundsljud. Försök igen när det är tystare.';
+    document.getElementById('retryCompetitionCalibration').style.display = 'block';
+    return;
+  }
+  cancelAnimationFrame(calibrationAnimationId);
   
   document.getElementById('calibrationTitle').textContent = '✅ KALIBRERING KLAR';
-  document.getElementById('calibrationStatus').textContent = '';
+  document.getElementById('competitionCalibrationStatus').textContent = '';
   document.getElementById('calibrationCountdown').textContent = '';
   document.getElementById('backgroundLevel').textContent = backgroundNoiseLevel.toFixed(1);
   document.getElementById('sensitivitySlider').value = soundThreshold;
@@ -1426,11 +1415,7 @@ function finishCalibration(maxLevel) {
     if (!isCalibrating) return;
     
     calibrationAnalyser.getByteTimeDomainData(calibrationDataArray);
-    let max = 0;
-    for (let i = 0; i < calibrationDataArray.length; i++) {
-      const value = Math.abs(calibrationDataArray[i] - 128);
-      if (value > max) max = value;
-    }
+    const max = signalPeak(calibrationDataArray);
     
     const percentage = Math.min(100, (max / 128) * 100);
     document.getElementById('calibrationSoundLevel').style.width = percentage + '%';
@@ -1469,6 +1454,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // Starta tävling efter kalibrering
 function startCompetitionAfterCalibration() {
+  if (!competitionCalibration || !calibrationMediaStream) return;
+  clearInterval(competitionCalibration.timer);
+  competitionCalibration = null;
   isCalibrating = false;
   if (calibrationAnimationId) cancelAnimationFrame(calibrationAnimationId);
   
@@ -1477,6 +1465,8 @@ function startCompetitionAfterCalibration() {
   competitionMediaStream = calibrationMediaStream;
   competitionAnalyser = calibrationAnalyser;
   competitionDataArray = calibrationDataArray;
+  calibrationMediaStream = null;
+  calibrationAudioCtx = null;
   
   // Starta första omgången
   competitionRound = 1;
@@ -1607,12 +1597,12 @@ function speakCompetition(text) {
 
 async function measureCompetitionReactionTime() {
   try {
-    // Audio should already be initialized from calibration
-    // If not (shouldn't happen), initialize it
-    if (!competitionAudioCtx || !competitionAnalyser) {
+    if (!competitionActive) return;
+    if (!competitionMediaStream?.active || !competitionAnalyser) {
       await prepareCompetitionMicrophone();
+      if (!competitionActive) return;
     }
-    
+
     // Start timing
     competitionStartTime = performance.now();
     
@@ -1627,18 +1617,35 @@ async function measureCompetitionReactionTime() {
     await listenForCompetitionKick();
     
   } catch (err) {
-    alert("Mikrofon krävs för tävlingsläget.");
-    competitionActive = false;
+    if (!competitionActive) return;
+    releaseCompetitionAudio();
+    alert("Mikrofonen kopplades från. Kontrollera mikrofonen och starta försöket igen.");
+    showParticipantRoundPage();
   }
 }
 
-async function prepareCompetitionMicrophone() {
-  if (competitionMediaStream) {
-    competitionMediaStream.getTracks().forEach((track) => track.stop());
+function releaseCompetitionAudio() {
+  clearInterval(competitionTimerInterval);
+  competitionTimerInterval = null;
+  competitionMediaStream?.getTracks().forEach(track => track.stop());
+  competitionMediaStream = null;
+  competitionAnalyser = null;
+  competitionMediaStreamSource = null;
+  if (competitionAudioCtx && competitionAudioCtx.state !== 'closed') {
+    competitionAudioCtx.close().catch(() => {});
   }
-  
+  competitionAudioCtx = null;
+}
+
+async function prepareCompetitionMicrophone() {
+  releaseCompetitionAudio();
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  if (!competitionActive) {
+    stream.getTracks().forEach(track => track.stop());
+    return;
+  }
+  competitionMediaStream = stream;
   competitionAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  competitionMediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
   competitionMediaStreamSource = competitionAudioCtx.createMediaStreamSource(competitionMediaStream);
   competitionAnalyser = competitionAudioCtx.createAnalyser();
   competitionAnalyser.fftSize = 2048;
@@ -1648,19 +1655,19 @@ async function prepareCompetitionMicrophone() {
 }
 
 function listenForCompetitionKick() {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     function checkVolume() {
       if (!competitionActive) {
         resolve();
         return;
       }
       
-      competitionAnalyser.getByteTimeDomainData(competitionDataArray);
-      let max = 0;
-      for (let i = 0; i < competitionDataArray.length; i++) {
-        const value = Math.abs(competitionDataArray[i] - 128);
-        if (value > max) max = value;
+      if (!competitionMediaStream?.active) {
+        reject(new Error("Microphone disconnected"));
+        return;
       }
+      competitionAnalyser.getByteTimeDomainData(competitionDataArray);
+      const max = signalPeak(competitionDataArray);
       
       // Uppdatera ljudmätare (0-100%)
       const percentage = Math.min(100, (max / 128) * 100);
@@ -1696,12 +1703,6 @@ function listenForCompetitionKick() {
 }
 
 function saveCompetitionTime(time) {
-  // Stop microphone
-  if (competitionMediaStream) {
-    competitionMediaStream.getTracks().forEach((track) => track.stop());
-    competitionMediaStream = null;
-  }
-  
   const participant = competitionParticipants[currentParticipantIndex];
   participant.times.push(time);
   participant.roundTimes[competitionRound - 1].push(time);
@@ -1709,6 +1710,10 @@ function saveCompetitionTime(time) {
   
   // Move to next participant
   currentParticipantIndex++;
+  if (competitionRound === TOTAL_COMPETITION_ROUNDS &&
+      currentParticipantIndex === competitionParticipants.length) {
+    releaseCompetitionAudio();
+  }
   
   // Brief pause before next participant
   setTimeout(() => {
@@ -1887,36 +1892,7 @@ function showConfetti() {
 
 // Stop competition
 function stopCompetition() {
-  competitionActive = false;
-  isCalibrating = false;
-  
-  // Stoppa timer
-  if (competitionTimerInterval) {
-    clearInterval(competitionTimerInterval);
-    competitionTimerInterval = null;
-  }
-  
-  // Stoppa animationer
-  if (calibrationAnimationId) {
-    cancelAnimationFrame(calibrationAnimationId);
-    calibrationAnimationId = null;
-  }
-  
-  // Stoppa mikrofon
-  if (competitionMediaStream) {
-    competitionMediaStream.getTracks().forEach(track => track.stop());
-    competitionMediaStream = null;
-  }
-  if (calibrationMediaStream) {
-    calibrationMediaStream.getTracks().forEach(track => track.stop());
-    calibrationMediaStream = null;
-  }
-  
-  // Stoppa talsyntes
-  if (speechSynthesis) {
-    speechSynthesis.cancel();
-  }
-  
+  stopCompetitionInternal();
   // Show message
   alert('Tävlingen avbruten');
   
@@ -1935,31 +1911,12 @@ function exitCompetitionToMenu() {
 
 // Internal stop function (without alert and navigation)
 function stopCompetitionInternal() {
+  cancelCompetitionCalibration();
   competitionActive = false;
   isCalibrating = false;
   
-  // Stoppa timer
-  if (competitionTimerInterval) {
-    clearInterval(competitionTimerInterval);
-    competitionTimerInterval = null;
-  }
-  
-  // Stoppa animationer
-  if (calibrationAnimationId) {
-    cancelAnimationFrame(calibrationAnimationId);
-    calibrationAnimationId = null;
-  }
-  
-  // Stoppa mikrofon
-  if (competitionMediaStream) {
-    competitionMediaStream.getTracks().forEach(track => track.stop());
-    competitionMediaStream = null;
-  }
-  if (calibrationMediaStream) {
-    calibrationMediaStream.getTracks().forEach(track => track.stop());
-    calibrationMediaStream = null;
-  }
-  
+  releaseCompetitionAudio();
+
   // Stoppa talsyntes
   if (speechSynthesis) {
     speechSynthesis.cancel();
@@ -1967,6 +1924,20 @@ function stopCompetitionInternal() {
 }
 
 /* ---------- Live sparring score ---------- */
+function leaveLiveScore() {
+  pauseLiveTimer();
+  const winnerPending = matchEnded && roundTransition !== null;
+  cancelRoundTimers();
+  if (winnerPending) showWinner();
+  else broadcastLiveData();
+  isOperatorMode = false;
+  remoteAttempt++;
+  const code = liveSessionCode;
+  liveSessionCode = null;
+  if (code) window.FirebaseHelper?.endLiveSession(code);
+  renderRemoteStatus("");
+}
+
 function showLiveScorePage() {
   hideAllPages();
   const liveScorePage = document.getElementById("liveScorePage");
@@ -1974,91 +1945,55 @@ function showLiveScorePage() {
   
   stopAllTests();
   
-  matchEnded = false;
-  restTimeLeft = 0;
   isOperatorMode = true; // Set this device as operator
   
-  // Generate new session code if we don't have one
-  if (!liveSessionCode && window.FirebaseHelper) {
-    liveSessionCode = window.FirebaseHelper.generateSessionCode();
-    console.log('Live session code:', liveSessionCode);
-    
-    // Create the session in Firestore
-    const initialData = {
-      liveScore: { red: 0, blue: 0 },
-      livePenalties: { red: 0, blue: 0 },
-      liveScoreNames: { red: "Röd", blue: "Blå" },
-      matchDurationSeconds: matchDurationSeconds,
-      liveTimeLeft: matchDurationSeconds,
-      liveTimerRunning: false,
-      totalRounds: totalRounds,
-      currentRound: 1,
-      roundWins: { red: 0, blue: 0 },
-      matchEnded: false,
-      restTimeLeft: 0,
-      currentHits: { red: { head: 0, body: 0, punch: 0 }, blue: { head: 0, body: 0, punch: 0 } },
-      totalScore: { red: 0, blue: 0 },
-      totalHits: { red: { head: 0, body: 0, punch: 0 }, blue: { head: 0, body: 0, punch: 0 } },
-      totalPenalties: { red: 0, blue: 0 },
-      matchTitle: getMatchTitle(),
-      centerMessage: "",
-    };
-    
-    window.FirebaseHelper.createLiveSession(liveSessionCode, initialData)
-      .then(() => {
-        console.log('Live session created with code:', liveSessionCode);
-        showSessionCodeMessage();
-      })
-      .catch(err => console.error('Failed to create Firestore session:', err));
-  }
-  
-  setMatchDuration();
+  connectRemoteAudience();
   updateLiveMeta();
   updateLiveScoreDisplay();
 }
 
-// Show session code message in operator view
-function showSessionCodeMessage() {
-  if (!liveSessionCode) return;
-  
-  const statusEl = document.getElementById("liveScoreStatus");
-  if (statusEl) {
-    const currentText = statusEl.textContent;
-    statusEl.textContent = `Session-kod: ${liveSessionCode} | ${currentText}`;
-    
-    // Also show in console for easy copying
-    console.log('═══════════════════════════════════════');
-    console.log('LIVE SESSION KOD:', liveSessionCode);
-    console.log('Dela denna kod med publik för att synka');
-    console.log('═══════════════════════════════════════');
-    
-    // Also display in UI
-    const displayEl = document.getElementById('displayedSessionCode');
-    const containerEl = document.getElementById('sessionCodeDisplay');
-    if (displayEl) displayEl.textContent = liveSessionCode;
-    if (containerEl) containerEl.style.display = 'block';
+let remoteAttempt = 0;
+const localOnly = "Endast lokal publikvy. Öppna Publikvy på den här enheten.";
+
+function renderRemoteStatus(message) {
+  const status = document.getElementById("remoteStatus");
+  if (status) status.textContent = message;
+  const panel = document.getElementById("sessionCodeDisplay");
+  if (panel) panel.style.display = liveSessionCode ? "block" : "none";
+  const label = document.getElementById("displayedSessionCode");
+  if (label) label.textContent = liveSessionCode || "";
+}
+
+async function connectRemoteAudience() {
+  const attempt = ++remoteAttempt;
+  const helper = window.FirebaseHelper;
+  renderRemoteStatus(localOnly);
+  if (!helper?.initializeFirebase() || navigator.onLine === false) return;
+  const code = helper.generateSessionCode();
+  try {
+    const created = await helper.createLiveSession(code, getLiveData());
+    if (!created) return;
+    if (attempt !== remoteAttempt || !isOperatorMode) {
+      await helper.endLiveSession(code);
+      return;
+    }
+    liveSessionCode = code;
+    renderRemoteStatus("");
+    broadcastLiveData();
+  } catch {
+    if (attempt === remoteAttempt) renderRemoteStatus(localOnly);
   }
 }
 
-// Copy session code to clipboard
-function copySessionCode() {
-  if (!liveSessionCode) return;
-  
-  navigator.clipboard.writeText(liveSessionCode)
-    .then(() => {
-      const statusEl = document.getElementById("liveScoreStatus");
-      if (statusEl) {
-        const oldText = statusEl.textContent;
-        statusEl.textContent = `✓ Session-kod ${liveSessionCode} kopierad!`;
-        setTimeout(() => {
-          statusEl.textContent = oldText;
-        }, 2000);
-      }
-    })
-    .catch(err => {
-      console.error('Failed to copy session code:', err);
-      alert(`Session-kod: ${liveSessionCode}`);
-    });
+async function copySessionCode() {
+  const code = liveSessionCode;
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code);
+    if (code === liveSessionCode) renderRemoteStatus("Sessionskoden är kopierad.");
+  } catch {
+    if (code === liveSessionCode) renderRemoteStatus("Kopiera koden manuellt.");
+  }
 }
 
 function updateLiveScoreDisplay() {
@@ -2084,7 +2019,7 @@ function updateLiveScoreDisplay() {
   if (operatorTimerEl) operatorTimerEl.textContent = formatLiveTime(liveTimeLeft);
   const status = document.getElementById("liveScoreStatus");
   if (status) {
-    status.textContent = `${liveScoreNames.red}: ${liveScore.red} – ${liveScoreNames.blue}: ${liveScore.blue}`;
+    status.textContent = centerMessage || `${liveScoreNames.red}: ${liveScore.red} – ${liveScoreNames.blue}: ${liveScore.blue}`;
   }
   const roundScore = document.getElementById("roundScore");
   if (roundScore) {
@@ -2208,7 +2143,7 @@ function toggleOperatorMenu() {
 }
 
 function addScore(side, value) {
-  if (matchEnded) return;
+  if (matchEnded || betweenRounds) return;
   liveScore[side] += value;
   totalScore[side] += value;
   lastAction = { type: "score", side, value };
@@ -2245,7 +2180,7 @@ function addScore(side, value) {
 }
 
 function addPenalty(side) {
-  if (matchEnded) return;
+  if (matchEnded || betweenRounds) return;
   livePenalties[side] += 1;
   totalPenalties[side] += 1;
   // Gam-jeom ger poäng till motståndaren
@@ -2260,6 +2195,8 @@ function addPenalty(side) {
   // Check for 5 gam-jeom rule
   if (livePenalties[side] >= 5) {
     endRoundByGamJeom(side);
+  } else {
+    checkPointGap();
   }
 }
 
@@ -2273,6 +2210,7 @@ function checkPointGap() {
 }
 
 function endRoundByGamJeom(loserSide) {
+  if (matchEnded || betweenRounds) return;
   pauseLiveTimer();
   const other = loserSide === "red" ? "blue" : "red";
   const loserName = liveScoreNames[loserSide];
@@ -2288,25 +2226,14 @@ function endRoundByGamJeom(loserSide) {
   lastRoundHits = JSON.parse(JSON.stringify(currentHits));
   currentHits = { red: { head: 0, body: 0, punch: 0 }, blue: { head: 0, body: 0, punch: 0 } };
   
-  // Check if match should end (best of 3)
-  if (shouldEndMatch()) {
-    matchEnded = true;
-    setTimeout(() => {
-      showWinner();
-    }, 3000);
-  } else {
-    currentRound++;
-    setTimeout(() => {
-      startRoundPause();
-    }, 3000);
-  }
-  
+  finishRound();
   updateLiveMeta();
   updateLiveScoreDisplay();
   broadcastLiveData();
 }
 
 function endRoundByPointGap(leader) {
+  if (matchEnded || betweenRounds) return;
   pauseLiveTimer();
   const leaderName = liveScoreNames[leader];
   
@@ -2320,27 +2247,26 @@ function endRoundByPointGap(leader) {
   lastRoundHits = JSON.parse(JSON.stringify(currentHits));
   currentHits = { red: { head: 0, body: 0, punch: 0 }, blue: { head: 0, body: 0, punch: 0 } };
   
-  // Check if match should end (best of 3)
-  if (shouldEndMatch()) {
-    matchEnded = true;
-    setTimeout(() => {
-      showWinner();
-    }, 3000);
-  } else {
-    currentRound++;
-    setTimeout(() => {
-      startRoundPause();
-    }, 3000);
-  }
-  
+  finishRound();
   updateLiveMeta();
   updateLiveScoreDisplay();
   broadcastLiveData();
 }
 
 function shouldEndMatch() {
-  // Best of 3: match ends if someone wins 2 rounds
-  return roundWins.red >= 2 || roundWins.blue >= 2;
+  return currentRound >= totalRounds ||
+    Math.max(roundWins.red, roundWins.blue) > totalRounds / 2;
+}
+
+function finishRound() {
+  matchEnded = shouldEndMatch();
+  betweenRounds = !matchEnded;
+  if (betweenRounds) currentRound++;
+  roundTransition = setTimeout(() => {
+    roundTransition = null;
+    if (matchEnded) showWinner();
+    else startRoundPause();
+  }, 3000);
 }
 
 function isAudienceViewActive() {
@@ -2356,7 +2282,7 @@ function displayCenterMessage(message) {
   
   // Update status text in operator view
   const status = document.getElementById("liveScoreStatus");
-  if (status && message) status.textContent = message;
+  if (status) status.textContent = centerMessage;
   
   // Only update audience view elements if we're in audience mode
   // This prevents popups from appearing in the operator view
@@ -2391,7 +2317,6 @@ function startRoundPause() {
   displayRoundStatistics();
   
   // Start rest timer
-  restTimeLeft = parseInt(document.getElementById("restSeconds")?.value, 10) || 30;
   startRest();
 }
 
@@ -2438,7 +2363,8 @@ function displayRoundStatistics() {
 }
 
 function removePenalty(side) {
-  if (livePenalties[side] <= 0 || matchEnded) return;
+  if (matchEnded || betweenRounds) return;
+  if (livePenalties[side] <= 0) return;
   livePenalties[side] -= 1;
   totalPenalties[side] = Math.max(0, totalPenalties[side] - 1);
   const other = side === "red" ? "blue" : "red";
@@ -2451,7 +2377,8 @@ function removePenalty(side) {
 }
 
 function undoLastAction() {
-  if (!lastAction || matchEnded) return;
+  if (matchEnded || betweenRounds) return;
+  if (!lastAction) return;
   const { type, side, value } = lastAction;
   if (type === "score") {
     liveScore[side] = Math.max(0, liveScore[side] - value);
@@ -2496,6 +2423,9 @@ function undoLastAction() {
 }
 
 function resetLiveScore() {
+  pauseLiveTimer();
+  cancelRoundTimers();
+  betweenRounds = false;
   liveScore.red = 0; liveScore.blue = 0;
   livePenalties.red = 0; livePenalties.blue = 0;
   currentHits = { red: { head: 0, body: 0, punch: 0 }, blue: { head: 0, body: 0, punch: 0 } };
@@ -2506,8 +2436,6 @@ function resetLiveScore() {
   currentRound = 1;
   liveTimeLeft = matchDurationSeconds;
   matchEnded = false;
-  restTimeLeft = 0;
-  clearInterval(restTimerId);
   lastAction = null;
   
   // Clear all messages and statistics
@@ -2534,14 +2462,27 @@ function resetLiveScore() {
   broadcastLiveData();
 }
 
+let restDurationSeconds = 30;
+
+function readSeconds(id, minimum, previous) {
+  const input = document.getElementById(id);
+  if (!input) return previous;
+  const seconds = Number(input.value);
+  if (Number.isSafeInteger(seconds) && seconds >= minimum) return seconds;
+  input.value = previous;
+  input.setCustomValidity?.(`Ange ett heltal på minst ${minimum} sekunder.`);
+  input.reportValidity?.();
+  input.setCustomValidity?.("");
+  return null;
+}
+
 function setMatchDuration() {
-  const val = parseInt(document.getElementById("matchDurationInput")?.value, 10);
-  if (!isNaN(val) && val > 0) {
-    matchDurationSeconds = val;
-    liveTimeLeft = val;
-    updateLiveScoreDisplay();
-    broadcastLiveData();
-  }
+  const seconds = readSeconds("matchDurationInput", 10, matchDurationSeconds);
+  if (seconds === null || seconds === matchDurationSeconds) return;
+  matchDurationSeconds = seconds;
+  if (!liveTimerRunning) liveTimeLeft = seconds;
+  updateLiveScoreDisplay();
+  broadcastLiveData();
 }
 
 function setTotalRounds() {
@@ -2560,10 +2501,8 @@ function setTotalRounds() {
 }
 
 function setRestTime() {
-  const val = parseInt(document.getElementById("restSeconds")?.value, 10);
-  if (!isNaN(val) && val > 0) {
-    restTimeLeft = val;
-  }
+  const seconds = readSeconds("restSeconds", 10, restDurationSeconds);
+  if (seconds !== null) restDurationSeconds = seconds;
 }
 
 function toggleLiveTimer() {
@@ -2577,7 +2516,13 @@ function toggleLiveTimer() {
 }
 
 function startLiveTimer() {
-  if (liveTimerRunning) return;
+  if (matchEnded || liveTimerRunning) return;
+  if (readSeconds("matchDurationInput", 10, matchDurationSeconds) === null) return;
+  setRestTime();
+  if (betweenRounds) {
+    if (roundTransition !== null || restTimeLeft > 0) return;
+    startNextRound();
+  }
   liveTimerRunning = true;
   liveTimerId = setInterval(() => {
     liveTimeLeft--;
@@ -2597,6 +2542,8 @@ function pauseLiveTimer() {
 
 function resetLiveTimer() {
   pauseLiveTimer();
+  cancelRoundTimers();
+  betweenRounds = false;
   liveTimeLeft = matchDurationSeconds;
   currentRound = 1;
   matchEnded = false;
@@ -2607,8 +2554,8 @@ function resetLiveTimer() {
 
 function startRest() {
   if (matchEnded) return;
-  const val = parseInt(document.getElementById("restSeconds")?.value, 10) || 30;
-  restTimeLeft = val;
+  setRestTime();
+  restTimeLeft = restDurationSeconds;
   pauseLiveTimer();
   updateLiveScoreDisplay();
   clearInterval(restTimerId);
@@ -2625,6 +2572,7 @@ function startRest() {
 }
 
 function checkRoundEnd() {
+  if (matchEnded || betweenRounds) return;
   pauseLiveTimer();
   if (liveScore.red === liveScore.blue) {
     // Oavgjort: sudden death? Här markerar vi bara att ronden är slut.
@@ -2644,19 +2592,7 @@ function checkRoundEnd() {
   lastRoundHits = JSON.parse(JSON.stringify(currentHits));
   currentHits = { red: { head: 0, body: 0, punch: 0 }, blue: { head: 0, body: 0, punch: 0 } };
 
-  // Check if match should end (best of 3)
-  if (shouldEndMatch()) {
-    matchEnded = true;
-    setTimeout(() => {
-      showWinner();
-    }, 3000);
-  } else {
-    currentRound++;
-    setTimeout(() => {
-      startRoundPause();
-    }, 3000);
-  }
-  
+  finishRound();
   updateLiveMeta();
   updateLiveScoreDisplay();
   broadcastLiveData();
@@ -2665,7 +2601,9 @@ function checkRoundEnd() {
 function showWinner() {
   pauseLiveTimer();
   const winner = roundWins.red > roundWins.blue ? liveScoreNames.red : liveScoreNames.blue;
-  const winnerMessage = `Matchen slut! Vinnare: ${winner}`;
+  const winnerMessage = roundWins.red === roundWins.blue
+    ? "Matchen slut! Oavgjort"
+    : `Matchen slut! Vinnare: ${winner}`;
   
   // Display winner message (will only update audience elements if in audience mode)
   displayCenterMessage(winnerMessage);
@@ -2685,7 +2623,7 @@ function updateLiveMeta() {
   if (!status) return;
   const redScore = `${liveScoreNames.red}: ${liveScore.red} (GJ: ${livePenalties.red})`;
   const blueScore = `${liveScoreNames.blue}: ${liveScore.blue} (GJ: ${livePenalties.blue})`;
-  status.textContent = `${redScore} – ${blueScore} | Rond ${currentRound}/${totalRounds}`;
+  status.textContent = centerMessage || `${redScore} – ${blueScore} | Rond ${currentRound}/${totalRounds}`;
   const audInfo = document.getElementById("audienceInfo");
   if (audInfo) audInfo.textContent = status.textContent;
   const audMetaScore = document.getElementById("audienceMetaScore");
@@ -2769,6 +2707,7 @@ let trainingDuration = 180; // seconds (3 minutes default)
 let intervalWork = 20; // seconds active
 let intervalRest = 10; // seconds rest
 let trainingActive = false;
+let trainingRun = null;
 let trainingTimer = null;
 let trainingTimeRemaining = 0;
 let trainingInterval = null;
@@ -2789,11 +2728,7 @@ function showKickTrainingIntroPage() {
 function showKickSelectionPage() {
   hideAllTrainingPages();
   document.getElementById("kickSelectionPage").style.display = "block";
-  // Ensure all kicks are checked by default
-  for (let i = 0; i < kicks.length; i++) {
-    const checkbox = document.getElementById(`kick${i}`);
-    if (checkbox && !checkbox.checked) checkbox.checked = true;
-  }
+
 }
 
 function showTrainingModeSelectionPage() {
@@ -2814,11 +2749,11 @@ function showTrainingModeSelectionPage() {
   }
   
   document.getElementById("trainingModeSelectionPage").style.display = "block";
-  // Highlight default mode (free)
-  selectTrainingMode('free');
+  selectTrainingMode(trainingMode);
 }
 
 function showTrainingSettingsPage() {
+  stopKickTraining();
   hideAllTrainingPages();
   document.getElementById("trainingSettingsPage").style.display = "block";
   
@@ -2857,6 +2792,7 @@ function selectTrainingMode(mode) {
   modes.forEach(m => {
     const btn = document.getElementById(`mode-${m}`);
     if (btn) {
+      btn.setAttribute('aria-pressed', m === mode);
       if (m === mode) {
         btn.classList.add('selected');
       } else {
@@ -2910,14 +2846,17 @@ function selectTrainingTime(seconds) {
 
 // Countdown before training starts
 async function startKickTrainingCountdown() {
-  // Get interval settings if in interval mode
+  if (trainingRun || trainingActive) return;
   if (trainingMode === 'interval') {
-    const workInput = document.getElementById("intervalWork");
-    const restInput = document.getElementById("intervalRest");
-    if (workInput) intervalWork = parseInt(workInput.value) || 20;
-    if (restInput) intervalRest = parseInt(restInput.value) || 10;
+    const work = readSeconds('intervalWork', 5, intervalWork);
+    const rest = readSeconds('intervalRest', 5, intervalRest);
+    if (work === null || rest === null) return;
+    intervalWork = work;
+    intervalRest = rest;
   }
-  
+  const run = trainingRun = {};
+  trainingTimeRemaining = trainingDuration;
+  updateTrainingTimer();
   showKickTrainingPage();
   
   const displayBox = document.getElementById("kickDisplayBox");
@@ -2937,24 +2876,29 @@ async function startKickTrainingCountdown() {
     statusDisplay.textContent = "Gör dig redo...";
     playBeep(COUNTDOWN_FREQUENCY, COUNTDOWN_DURATION);
     await sleep(1000);
+    if (run !== trainingRun) return;
     
     kickDisplay.textContent = "2";
     playBeep(COUNTDOWN_FREQUENCY, COUNTDOWN_DURATION);
     await sleep(1000);
+    if (run !== trainingRun) return;
     
     kickDisplay.textContent = "1";
     playBeep(COUNTDOWN_FREQUENCY, COUNTDOWN_DURATION);
     await sleep(1000);
+    if (run !== trainingRun) return;
     
     kickDisplay.textContent = "GÅ!";
     statusDisplay.textContent = "Träning pågår!";
     playBeep(GO_FREQUENCY, GO_DURATION);
     await sleep(500);
+    if (run !== trainingRun) return;
     
     // Start training
     startKickTrainingSession();
     
   } catch (error) {
+    stopKickTraining();
     kickDisplay.textContent = "Fel vid start";
     statusDisplay.textContent = "Kunde inte starta träningen";
   }
@@ -3057,7 +3001,7 @@ function startIntervalWorkPeriod() {
     showKickOnScreen(randomKick);
     speakKick(randomKick);
     
-    trainingInterval = setTimeout(showNextKickInWorkPeriod, tempo);
+    trainingInterval = setTimeout(showNextKickInWorkPeriod, Math.min(tempo, workEndTime - Date.now()));
   }
   
   showNextKickInWorkPeriod();
@@ -3113,6 +3057,9 @@ function updateTrainingTimer() {
 
 // Stop training
 function stopKickTraining() {
+  if (!trainingRun && !trainingActive) return;
+  const wasActive = trainingActive;
+  trainingRun = null;
   trainingActive = false;
   
   // Clear timers
@@ -3127,9 +3074,7 @@ function stopKickTraining() {
   }
   
   // Cancel speech
-  if (speechSynthesis && speechSynthesis.speaking) {
-    speechSynthesis.cancel();
-  }
+  window.speechSynthesis?.cancel();
   
   // Reset challenge tempo
   challengeTempo = 3000;
@@ -3151,8 +3096,7 @@ function stopKickTraining() {
     statusDisplay.textContent = "Bra jobbat!";
   }
   
-  // Play end beep
-  playBeep(GO_FREQUENCY, GO_DURATION);
+  if (wasActive) playBeep(GO_FREQUENCY, GO_DURATION);
 }
 
 
@@ -3182,8 +3126,8 @@ function playEndBeep() {
   o.stop(ctx.currentTime + 0.5);
 }
 
-function broadcastLiveData() {
-  const data = {
+function getLiveData() {
+  return {
     liveScore,
     livePenalties,
     liveScoreNames,
@@ -3204,6 +3148,10 @@ function broadcastLiveData() {
     centerMessage,
   };
   
+}
+
+function broadcastLiveData() {
+  const data = getLiveData();
   // Broadcast via BroadcastChannel (local sync)
   if (broadcastChannel && ("BroadcastChannel" in window)) {
     broadcastChannel.postMessage(data);
@@ -3211,8 +3159,14 @@ function broadcastLiveData() {
   
   // Also save to Firestore if we're in operator mode with an active session
   if (isOperatorMode && liveSessionCode && window.FirebaseHelper) {
-    window.FirebaseHelper.updateLiveSession(liveSessionCode, data)
-      .catch(err => console.error('Failed to update Firestore session:', err));
+    const code = liveSessionCode;
+    window.FirebaseHelper.updateLiveSession(code, data).catch(() => false).then(ok => {
+      if (!ok && code === liveSessionCode) {
+        liveSessionCode = null;
+        renderRemoteStatus(localOnly);
+        window.FirebaseHelper.endLiveSession(code);
+      }
+    });
   }
 }
 
@@ -3239,7 +3193,10 @@ function endCurrentRound() {
 }
 
 function startNextRound() {
-  if (matchEnded) return;
+  if (matchEnded || !betweenRounds) return;
+  cancelRoundTimers();
+  betweenRounds = false;
+  roundEndReason = "";
   
   // Clear center message
   displayCenterMessage("");
@@ -3270,7 +3227,7 @@ function startNextRound() {
 function openAudienceWindow() {
   // Open audience view in a new window/tab - use public.html
   const baseUrl = window.location.href.split('/').slice(0, -1).join('/');
-  const url = baseUrl + '/public.html';
+  const url = baseUrl + '/public.html?local=1#' + localMatchId;
   window.open(url, '_blank', 'width=1920,height=1080');
   // Broadcast current state immediately after opening
   broadcastLiveData();
@@ -3279,6 +3236,9 @@ function openAudienceWindow() {
 // Parse URL parameters once at initialization
 const urlParams = new URLSearchParams(window.location.search);
 const isStandaloneAudienceView = urlParams.get('audienceView') === 'true';
+const localMatchId = isStandaloneAudienceView
+  ? window.location.hash.slice(1)
+  : crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join("-");
 
 // Page IDs for managing visibility in standalone audience view
 const NON_AUDIENCE_PAGES = ['startPage', 'testPage', 'testIntroPage', 'kickCounterPage', 
@@ -3292,12 +3252,16 @@ const NON_AUDIENCE_PAGES = ['startPage', 'testPage', 'testIntroPage', 'kickCount
 // Initialize BroadcastChannel for live synchronization
 // Only create one instance and set up message listener
 if (("BroadcastChannel" in window) && !broadcastChannel) {
-  broadcastChannel = new BroadcastChannel('kicklab-live');
+  broadcastChannel = new BroadcastChannel('kicklab-live-' + localMatchId);
   
   // Listen for messages from operator window
   broadcastChannel.onmessage = (event) => {
     const data = event.data;
-    if (data) {
+    if (data?.requestLiveState && isOperatorMode) {
+      broadcastLiveData();
+      return;
+    }
+    if (data && isAudienceViewActive() && !isOperatorMode) {
       // Update local state with received data
       Object.assign(liveScore, data.liveScore || {});
       Object.assign(livePenalties, data.livePenalties || {});

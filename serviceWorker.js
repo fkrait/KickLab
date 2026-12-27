@@ -1,22 +1,44 @@
-const CACHE_NAME = 'taekwondo-reaction-v1';
-const urlsToCache = [
-  '/',
-  'index.html',
-  'style.css',
-  'main.js',
-  'icon-512.png',
-  'manifest.json',
-  'https://www.soundjay.com/human/applause-01.mp3'
+const CACHE_NAME = 'kicklab-local-v3';
+const shell = [
+  'index.html', 'main.js', 'firebase-config.js', 'public.html', 'manifest.json',
+  'attached_assets/icon-512.png', 'attached_assets/gradient_background.PNG',
+  'attached_assets/tile_livescore.png', 'attached_assets/tile_reaktionstest.png',
+  'attached_assets/tile_sparkraknare.png', 'attached_assets/tile_sparring.png',
+  'attached_assets/tile_tavling.png'
 ];
 
 self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(urlsToCache))
-  );
+  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(shell)));
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.delete('kicklab-local-v2'));
 });
 
 self.addEventListener('fetch', event => {
-  event.respondWith(
-    caches.match(event.request).then(response => response || fetch(event.request))
-  );
+  const request = event.request;
+  if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return;
+  const url = new URL(request.url);
+  if (url.href === self.registration.scope) url.pathname += 'index.html';
+  url.search = '';
+  if (!shell.includes(url.href.slice(self.registration.scope.length))) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(url.href);
+    const controller = new AbortController();
+    const timeout = cached && setTimeout(() => controller.abort(), 1800);
+    try {
+      const response = await fetch(request, {signal: controller.signal});
+      if (!response.ok) return cached || response;
+      if (!new URL(request.url).search) {
+        await cache.put(url.href, response.clone()).catch(() => {});
+      }
+      return response;
+    } catch (error) {
+      if (cached) return cached;
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  })());
 });
