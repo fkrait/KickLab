@@ -553,6 +553,7 @@ function registerReactionHit() {
   
   // Save result
   saveReactionResult(reactionTime);
+  window.Medals?.record('reaction',{ms:reactionTime});
   
   stopReactionTest(true);
 }
@@ -745,7 +746,7 @@ function hideAllPages() {
   cancelKickCalibration();
   const allPages = [
     // Huvudmeny
-    "startPage", "arcadePage",
+    "startPage", "arcadePage", "medalPage",
     
     // Reaktionstest
     "testIntroPage",
@@ -1032,6 +1033,7 @@ function checkForKick() {
 function endKickTest() {
   if (!kickTestActive) return;
   stopKickTest();
+  window.Medals?.record('kick',{score:kickCount,seconds:kickTestDuration});
   playEndBeep();
 }
 
@@ -3012,6 +3014,7 @@ function startKickTrainingSession() {
     updateTrainingTimer();
     
     if (trainingTimeRemaining <= 0) {
+      window.Medals?.record('training');
       stopKickTraining();
     }
   }, 1000);

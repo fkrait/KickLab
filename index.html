@@ -13,6 +13,23 @@
   <script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
   <style>
+    #medalOpen,#medalPage button {background:#0b1c31;color:#ffdd85;border:1px solid #ffc65788;border-radius:32px;padding:12px 20px;font:bold 16px system-ui;cursor:pointer;width:auto}
+    #medalOpen {margin:0 auto 18px;display:block}
+    #medalCount {margin-left:10px}
+    #medalPage {color:white;text-align:left;background:#061226f5;max-width:560px;margin:0 auto;padding:18px 14px;min-height:100vh}
+    #medalPage h2 {font-size:28px;color:#ffda78;margin:22px 0 8px}
+    #medalPage span {float:right;color:#5eead4;font-weight:700}
+    #medalPage article {display:flex;align-items:center;gap:14px;border:1px solid #ffffff25;background:#102038;padding:14px;border-radius:16px;margin:10px 0}
+    #medalPage article div {font-size:36px;filter:grayscale(1);opacity:.65}
+    #medalPage article section {flex:1}
+    #medalPage article.earned {border-color:#f8bc47;background:linear-gradient(115deg,#493522,#142139)}
+    #medalPage .earned div {filter:none;opacity:1}
+    #medalPage p {font:14px/1.45 system-ui;color:#cddced;margin:6px 0}
+    #medalPage progress {width:100%;height:10px;accent-color:#42f5dc}
+    #medalToast {position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:80vw;background:#ffdc81;color:#171c29;box-shadow:0 6px 30px #0009;border-radius:18px;padding:14px;font:bold 17px system-ui;text-align:center;pointer-events:none;z-index:99999}
+    @media(prefers-reduced-motion:no-preference){#medalToast:not([hidden]){animation:winMedal .4s ease-out}}
+    @keyframes winMedal {from{opacity:0;transform:translate(-50%,30px) scale(.8)}}
+
     .hero-tile.arcade::before {content:"🕹️";display:grid;place-items:center;font-size:clamp(54px,12vh,116px);filter:drop-shadow(0 0 16px #10e4fa88)}
     #arcadePage {margin:auto;padding:20px 14px 40px;max-width:530px;text-align:center;background:#040d1cef;min-height:100svh;box-sizing:border-box;--ink:#42f5dc}
     #arcadePage button {line-height:1.3;font-family:inherit;font-weight:800;font-size:16px;cursor:pointer;color:white;background:#15273d;border:1px solid #ffffff30;border-radius:16px;padding:14px;margin:0;width:100%;touch-action:manipulation;letter-spacing:normal;text-transform:none;box-shadow:none}
@@ -1987,6 +2004,7 @@
     <h1 class="kicklab-title" aria-label="Kick Lab">
       <span class="kick">Kick</span><span class="lab">Lab</span>
     </h1>
+    <button id="medalOpen" onclick="Medals.open()">🏅 Medaljer <span id="medalCount"></span></button>
     <div class="hero-tiles-container">
       <button type="button" class="hero-tile reaktionstest" onclick="showTestPage()">
         <span class="tile-title">Reaktionstest</span>
@@ -2009,6 +2027,8 @@
     </div>
   </div>
 
+  <section id="medalPage" style="display:none" aria-label="Medaljer"></section>
+  <div id="medalToast" hidden role="status"></div>
   <section id="arcadePage" style="display:none" aria-label="KickLab Arcade"></section>
   <audio id="clickSound" src="https://www.soundjay.com/button/sounds/button-16.mp3" preload="auto"></audio>
 
@@ -2017,8 +2037,9 @@
   <script src="firebase-config.js"></script>
   
   <!-- Main Application Script -->
-  <script src="main.js?v=5"></script>
-  <script src="arcade.js"></script>
+  <script src="main.js?v=6"></script>
+  <script src="medals.js"></script>
+  <script src="arcade.js?v=6"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       const clickSound = document.getElementById('clickSound');

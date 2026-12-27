@@ -221,6 +221,7 @@ window.Arcade = (() => {
   function finish(g,ms) {
     stop();
     const value = timed() ? (ms < g.limit ? Math.ceil(ms) : 0) : g.score;
+    window.Medals?.record('arcade',{id,mode,score:g.score,lives:g.lives,won:timed() && value>0,sound:sound && mode==='tap'});
     const old = best();
     const record = value && (!old || (timed() ? value < old : value > old));
     if (record) {
@@ -231,11 +232,12 @@ window.Arcade = (() => {
       <h2>${g.end}</h2><p>${hits(g.score)}${timed() && value ? ' på ' + format(value) : ''}</p>
       <strong>${record ? 'Nytt rekord! ' : ''}${best() ? 'Bäst · ' + format(best()) : ''}</strong>
       <p>${arcadeGames[id][1]} · ${mode === 'tap' ? 'Tryck' : 'Mikrofon'}</p>
-      ${button(mode,'Spela igen','go')}${button('menu','Alla spel')}`);
+      ${button(mode,'Spela igen','go')}${button('menu','Alla spel')}${button('medals','🏅 Medaljer')}`);
   }
   page.addEventListener('click', e => {
     const action = e.target.closest('button')?.dataset.action;
     if (!action) return;
+    if (action === 'medals') return window.Medals.open();
     if (action === 'home') return showStartPage();
     if (action === 'sound') sound = !sound;
     if (action === 'menu' || action === 'sound') return menu();
