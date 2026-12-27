@@ -12,6 +12,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+  <link rel="stylesheet" href="wheel.css">
   <style>
     #medalOpen,#medalPage button {background:#0b1c31;color:#ffdd85;border:1px solid #ffc65788;border-radius:32px;padding:12px 20px;font:bold 16px system-ui;cursor:pointer;width:auto}
     #medalOpen {margin:0 auto 18px;display:block}
@@ -2024,9 +2025,39 @@
       <button type="button" class="hero-tile arcade" onclick="Arcade.open()">
         <span class="tile-title">KickLab Arcade</span>
       </button>
+      <button type="button" class="hero-tile wide wheelTile" onclick="ChallengeWheel.open()">
+        <span class="tile-title">Challenge Wheel</span>
+      </button>
     </div>
   </div>
 
+  <section id="wheelPage" style="display:none" aria-label="Challenge Wheel">
+    <div class="wRow"><button id="wHome">‹ KickLab</button><button id="wNew">＋ Nytt hjul</button></div>
+    <h2>Challenge <em>Wheel</em></h2>
+    <div id="wPlay">
+      <div class="wRow">
+        <select id="wList" aria-label="Välj hjul"></select>
+        <button id="wEdit">Anpassa</button>
+      </div>
+      <div id="wStage">
+        <svg id="wDisc" viewBox="-180 -180 360 360" aria-hidden="true"></svg>
+        <button id="wCenter" aria-label="Snurra hjulet">↻</button>
+      </div>
+      <output id="wResult" aria-live="polite"></output>
+      <button id="wSpin" class="primary">Snurra</button>
+      <label class="wOption"><input type="checkbox" id="wUnique" checked> Alla övningar en gång per varv</label>
+      <details><summary id="wSummary"></summary><ol id="wItems"></ol></details>
+    </div>
+    <form id="wForm" hidden>
+      <label>Hjulets namn<input id="wName" maxlength="40" required></label>
+      <label>Övningar, en per rad<textarea rows="9" id="wText" required></textarea></label>
+      <small>2–12 olika övningar, högst 80 tecken per rad. Skriv gärna antal eller tid först.</small>
+      <p id="wError" role="alert"></p>
+      <button class="primary" type="submit">Spara hjul</button>
+      <div class="wRow"><button type="button" id="wCancel">Avbryt</button><button type="button" id="wDelete">Ta bort hjul</button></div>
+    </form>
+    <small id="wStorage">Egna hjul sparas i den här webbläsaren.</small>
+  </section>
   <section id="medalPage" style="display:none" aria-label="Medaljer"></section>
   <div id="medalToast" hidden role="status"></div>
   <section id="arcadePage" style="display:none" aria-label="KickLab Arcade"></section>
@@ -2037,7 +2068,8 @@
   <script src="firebase-config.js"></script>
   
   <!-- Main Application Script -->
-  <script src="main.js?v=6"></script>
+  <script src="main.js?v=7"></script>
+  <script src="wheel.js"></script>
   <script src="medals.js"></script>
   <script src="arcade.js?v=6"></script>
   <script>
