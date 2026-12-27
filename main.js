@@ -60,6 +60,7 @@ let isOperatorMode = false; // True if this is the operator controlling the sess
 /* ---------- Centraliserad cleanup-funktion ---------- */
 // Stoppa ALLT - används vid alla sidbyten
 function stopAllTests() {
+  window.Arcade?.stop();
   // Stoppa reaktionstest
   stopReactionTest();
   
@@ -744,7 +745,7 @@ function hideAllPages() {
   cancelKickCalibration();
   const allPages = [
     // Huvudmeny
-    "startPage",
+    "startPage", "arcadePage",
     
     // Reaktionstest
     "testIntroPage",

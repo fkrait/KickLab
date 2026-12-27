@@ -13,6 +13,29 @@
   <script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
   <style>
+    .hero-tile.arcade::before {content:"🕹️";display:grid;place-items:center;font-size:clamp(54px,12vh,116px);filter:drop-shadow(0 0 16px #10e4fa88)}
+    #arcadePage {margin:auto;padding:20px 14px 40px;max-width:530px;text-align:center;background:#040d1cef;min-height:100svh;box-sizing:border-box;--ink:#42f5dc}
+    #arcadePage button {line-height:1.3;font-family:inherit;font-weight:800;font-size:16px;cursor:pointer;color:white;background:#15273d;border:1px solid #ffffff30;border-radius:16px;padding:14px;margin:0;width:100%;touch-action:manipulation;letter-spacing:normal;text-transform:none;box-shadow:none}
+    #arcadePage button:hover {border-color:var(--ink)}
+    #arcadePage button:active {transform:scale(.97)}
+    #arcadePage .bar {display:flex;align-items:center;gap:8px;margin-bottom:16px}
+    #arcadePage .bar button {padding:10px;font-size:14px}
+    #arcadePage h2 {font-size:clamp(26px,6vw,36px);color:var(--ink);margin:18px 0;font-weight:900;letter-spacing:-1px}
+    #arcadePage .card {display:flex;align-items:center;gap:12px;margin:10px 0;text-align:left;background:linear-gradient(115deg,#182a43,#0c192b);border-left:4px solid var(--ink)}
+    #arcadePage small {display:block;color:#cad7ec;font-size:14px;font-weight:500;line-height:1.45;margin-top:4px}
+    #arcadePage strong {color:var(--ink);font-size:13px;display:block;margin-top:5px}
+    #arcadePage p {line-height:1.5;color:#e4ecfc}
+    #arcadePage .go {background:var(--ink);color:#061529;margin:10px 0}
+    #arcadePage .pad {background:radial-gradient(ellipse at center,#1d324b,#050e20);border:3px solid var(--ink);color:var(--ink);display:grid;place-content:center;min-height:clamp(155px,40svh,360px);font-size:clamp(28px,7vw,46px);user-select:none;cursor:default}
+    #arcadePage .pad.tap {cursor:pointer}
+    #arcadePage progress {width:100%;height:18px;accent-color:var(--ink);margin-bottom:14px}
+    #arcadePage .glyph {font-size:38px}
+    #arcadePage .big {font-size:64px;display:block;line-height:1.3}
+    #arcadePage .stats {display:flex;justify-content:space-between;font-size:21px;font-weight:800;font-variant-numeric:tabular-nums}
+    @media(prefers-reduced-motion:no-preference){
+      #arcadePage .pulse {animation:arcPop .18s ease-out}
+      @keyframes arcPop {from{transform:scale(.92);filter:brightness(1.9)}}
+    }
     html, body {
       margin: 0; padding: 0;
       font-family: 'Inter', sans-serif;
@@ -1977,12 +2000,16 @@
       <button type="button" class="hero-tile tavling" onclick="showCompetitionIntroPage()">
         <span class="tile-title">Tävlingsläge</span>
       </button>
-      <button type="button" class="hero-tile livescore wide" onclick="showLiveScorePage()">
+      <button type="button" class="hero-tile livescore" onclick="showLiveScorePage()">
         <span class="tile-title">Live sparring score</span>
+      </button>
+      <button type="button" class="hero-tile arcade" onclick="Arcade.open()">
+        <span class="tile-title">KickLab Arcade</span>
       </button>
     </div>
   </div>
 
+  <section id="arcadePage" style="display:none" aria-label="KickLab Arcade"></section>
   <audio id="clickSound" src="https://www.soundjay.com/button/sounds/button-16.mp3" preload="auto"></audio>
 
   <!-- Firebase Configuration -->
@@ -1990,7 +2017,8 @@
   <script src="firebase-config.js"></script>
   
   <!-- Main Application Script -->
-  <script src="main.js?v=4"></script>
+  <script src="main.js?v=5"></script>
+  <script src="arcade.js"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       const clickSound = document.getElementById('clickSound');
