@@ -156,3 +156,9 @@ test('a late viewer sees no phantom points and timer updates do not repeat bonus
   assert.equal(get('timerDisplay').className,'urgent');
   assert.equal(get('eventText').textContent,'Röd +3 poäng');
 });
+
+test('first second pause does not display ready',()=>{
+  const {run,get}=setup({},audience);
+  run('updateDisplay({roundStarted:true,liveTimerRunning:false,liveTimeLeft:120,matchDurationSeconds:120})');
+  assert.equal(get('phase').textContent,'Pausad');
+});

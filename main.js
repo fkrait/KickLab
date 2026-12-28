@@ -37,13 +37,14 @@ let restTimerId = null;
 let roundTransition = null;
 let betweenRounds = false;
 
+let roundStarted = false;
 let introSeconds = 0;
 let introTimer = null;
 
 function startWithIntro() {
   if (matchEnded || liveTimerRunning || introSeconds) return;
   if (!document.getElementById('arenaIntro')?.checked ||
-      (!betweenRounds && liveTimeLeft !== matchDurationSeconds)) {
+      (!betweenRounds && (roundStarted || liveTimeLeft !== matchDurationSeconds))) {
     startLiveTimer();
     return;
   }
@@ -2551,6 +2552,7 @@ function resetLiveScore() {
   pauseLiveTimer();
   cancelRoundTimers();
   betweenRounds = false;
+  roundStarted = false;
   liveScore.red = 0; liveScore.blue = 0;
   livePenalties.red = 0; livePenalties.blue = 0;
   currentHits = { red: { head: 0, body: 0, punch: 0 }, blue: { head: 0, body: 0, punch: 0 } };
@@ -2648,6 +2650,7 @@ function startLiveTimer() {
     if (roundTransition !== null || restTimeLeft > 0) return;
     startNextRound();
   }
+  roundStarted = true;
   liveTimerRunning = true;
   broadcastLiveData();
   liveTimerId = setInterval(() => {
@@ -2673,6 +2676,7 @@ function resetLiveTimer() {
   pauseLiveTimer();
   cancelRoundTimers();
   betweenRounds = false;
+  roundStarted = false;
   liveTimeLeft = matchDurationSeconds;
   currentRound = 1;
   matchEnded = false;
@@ -3264,6 +3268,7 @@ function getLiveData() {
   return {
     corners: {blue:corner('blue'),red:corner('red')},
     betweenRounds,
+    roundStarted,
     introSeconds,
     roundEndReason,
     liveScore,
@@ -3332,6 +3337,7 @@ function startNextRound() {
   if (matchEnded || !betweenRounds) return;
   cancelRoundTimers();
   betweenRounds = false;
+  roundStarted = false;
   roundEndReason = "";
   
   // Clear center message

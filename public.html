@@ -298,7 +298,7 @@ footer{font-size:clamp(12px,1.8vmin,24px);color:#c6d6ee;flex-wrap:wrap}
       const winner = ended && red !== blue ? (blue > red ? 'blue' : 'red') : '';
       const phase = ended ? 'Matchslut' : intro ? 'Start om' : between ?
         (rest ? 'Rondpaus' : 'Rondslut') : running ? 'Live' :
-        left === number(data.matchDurationSeconds) ? 'Redo' : 'Pausad';
+        !data.roundStarted && left === number(data.matchDurationSeconds) ? 'Redo' : 'Pausad';
       return {ended,between,round,rest,intro,left,running,blue,red,winner,phase,
         hits: (ended || between ? data.lastRoundHits : data.currentHits) || {},
         scores:{blue:number(data.liveScore?.blue),red:number(data.liveScore?.red)}};
@@ -375,10 +375,11 @@ footer{font-size:clamp(12px,1.8vmin,24px);color:#c6d6ee;flex-wrap:wrap}
         for (const hit of ['Punch','Head','Body']) text(side+hit+'Count',number(state.hits[side]?.[hit.toLowerCase()]));
         byId(side+'Panel').className = side === winner ? 'champion' : '';
         const total = data.totalHits?.[side] || {};
+        const count = number(total.punch)+number(total.head)+number(total.body);
         const stats = byId(side+'Stats');
         stats.hidden = !(between || ended || round>1) || !data.totalScore;
         if (!stats.hidden) text(side+'Stats','Totalt · '+number(data.totalScore[side])+' p · '+
-          (number(total.punch)+number(total.head)+number(total.body))+' träffar · '+number(data.totalPenalties?.[side])+' GJ');
+          count+(count===1?' träff · ':' träffar · ')+number(data.totalPenalties?.[side])+' GJ');
         const delta = scores[side] - (previous?.scores[side] || 0);
         if (intro===3 && previous?.intro!==3) {
           animate(side+'Name',[{opacity:0,transform:'translateX('+(side==='blue'?'-':'')+'25%)'},{opacity:1,transform:'translateX(0)'}],700);

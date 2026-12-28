@@ -121,3 +121,13 @@ test('audience receives completed round data through break',t=>{
   run('startNextRound()');
   assert.ok(run('!getLiveData().betweenRounds && getLiveData().liveScore.blue===0'));
 });
+
+test('pause during first second resumes without a second countdown',t=>{
+  const run=setup(t);
+  run("startLiveTimer();pauseLiveTimer();const get=document.getElementById;document.getElementById=id=>id==='arenaIntro'?{checked:true}:get(id)");
+  assert.ok(run('getLiveData().roundStarted && liveTimeLeft===120'));
+  run('startWithIntro()');
+  assert.ok(run('liveTimerRunning && !introSeconds'));
+  run('resetLiveMatch()');
+  assert.ok(run('!getLiveData().roundStarted'));
+});
