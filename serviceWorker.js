@@ -1,6 +1,6 @@
-const CACHE_NAME = 'kicklab-local-v8-1';
+const CACHE_NAME = 'kicklab-local-v9';
 const shell = [
-  'index.html', 'main.js', 'arcade.js', 'medals.js', 'wheel.js', 'wheel.css', 'vendor/qrcode.js', 'firebase-config.js', 'public.html', 'manifest.json',
+  'index.html', 'main.js', 'arcade.js', 'medals.js', 'wheel.js', 'wheel.css', 'arena.html', 'arena.js', 'vendor/qrcode.js', 'firebase-config.js', 'public.html', 'manifest.json',
   'attached_assets/icon-512.png', 'attached_assets/gradient_background.PNG',
   'attached_assets/tile_livescore.png', 'attached_assets/tile_reaktionstest.png',
   'attached_assets/tile_sparkraknare.png', 'attached_assets/tile_sparring.png',
@@ -12,7 +12,7 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(Promise.all(['kicklab-local-v2', 'kicklab-local-v3', 'kicklab-local-v4', 'kicklab-local-v5', 'kicklab-local-v6', 'kicklab-local-v7', 'kicklab-local-v8'].map(name => caches.delete(name))));
+  event.waitUntil(Promise.all(['kicklab-local-v2', 'kicklab-local-v3', 'kicklab-local-v4', 'kicklab-local-v5', 'kicklab-local-v6', 'kicklab-local-v7', 'kicklab-local-v8', 'kicklab-local-v8-1'].map(name => caches.delete(name))));
 });
 
 self.addEventListener('fetch', event => {

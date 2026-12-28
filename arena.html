@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KickLab Arena</title>
+<link rel="icon" href="attached_assets/icon-512.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#f4f8ff;background:radial-gradient(ellipse at 60% 0,#14365c,transparent 58%),#040b19;min-height:100svh;font:600 16px/1.45 system-ui}
+main{width:min(1100px,96%);margin:auto;padding:16px 4px 50px}
+header,.row,.pair{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{margin-bottom:20px}a{color:#86ecd9;text-decoration:none}
+h1,h2,p{margin:8px 0}h1{font-size:clamp(22px,5vw,36px);font-style:italic;letter-spacing:-.05em}em,strong{color:#5df2d5}
+h2{font-size:clamp(22px,4vw,36px);line-height:1.15;letter-spacing:-.035em}
+p,small{color:#c1d3eb;font-weight:500;overflow-wrap:anywhere}
+button,input,select{width:100%;font:inherit;font-size:16px;padding:13px;border-radius:14px;color:inherit;background:#182d4b;border:1px solid #ffffff36;margin:6px 0}
+button{cursor:pointer;touch-action:manipulation;font-weight:800}
+button:disabled{opacity:.55;cursor:default}
+.primary{color:#041527;background:#50efd0;border:none;font-size:19px}
+button:active{transform:scale(.98)}
+.card{background:#0b182cef;border:1px solid #ffffff23;border-radius:22px;padding:clamp(14px,3vw,26px);min-width:0}
+.center{max-width:510px;margin:6vh auto;text-align:center}
+.grid{display:grid;grid-template-columns: minmax(290px, .85fr) 1.15fr;gap:14px;align-items:start}
+#code{letter-spacing:.12em;text-transform:uppercase;text-align:center}
+.code{font:900 clamp(24px,4vw,38px) monospace;letter-spacing:.09em;color:#ffdd7d}
+#qr{width:min(100%,260px);display:block;margin:10px auto;cursor:zoom-in;background:white;padding:0;line-height:0;border:none;overflow:hidden}
+#qr svg{width:100%;height:auto;shape-rendering:crispEdges}
+#qr.large{position:fixed;inset:0;width:min(94vw,92vh);height:fit-content;margin:auto;box-shadow:0 0 0 100vmax #010612ee;z-index:5;cursor:zoom-out}
+.row{padding:10px 6px;border-bottom:1px solid #ffffff20;font-size:clamp(16px,2.1vw,26px)}
+.row span{overflow-wrap:anywhere;flex:1}
+.row b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.row button{width:auto;margin:0;padding:4px 10px}
+.blue,.red{padding:10px;background:#124aaf;border-radius:12px;flex:1;text-align:center}
+.red{background:#a51e46}
+.mine{outline:2px solid #61f5d6;border-radius:10px}
+#pad{min-height:32svh;background:#942842;font-size:clamp(28px,6vw,50px);user-select:none;touch-action:manipulation}
+#pad.go{background:#53f3b2;color:#041c25}
+#notice{color:#ffdc8c;text-align:center;margin:8px;position:sticky;top:6px;background:#142039;z-index:2;border-radius:10px}
+#notice:empty{display:none}
+progress{width:100%;height:26px;accent-color:#5df2d5}
+.danger{color:#ffadae}
+#result{color:#ffdc84;font-size:clamp(22px,3vw,42px);font-weight:900;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+@media(max-width:720px){.grid{grid-template-columns:1fr}header{margin-bottom:10px}.center{margin:2vh auto}}
+</style>
+<script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+<script defer src="firebase-config.js"></script>
+<script defer src="vendor/qrcode.js"></script>
+<script defer src="arena.js"></script>
+</head>
+<body><main>
+<header><a href="index.html">‹ KickLab</a><h1>KICKLAB <em>ARENA</em></h1></header>
+<div id="notice" role="alert"></div>
+<section class="card center" id="entry">
+<h2 id="welcome">Samla gruppen</h2>
+<p>Spela med smeknamn. Alla med koden kan se deltagare och resultat i upp till två timmar.</p>
+<button class="primary" id="create">Skapa rum som tränare</button>
+<form id="join">
+<label>Rumskod<input id="code" maxlength="8" placeholder="8 tecken" required autocomplete="off"></label>
+<label>Smeknamn<input id="nick" placeholder="Välj ett spelarnamn" maxlength="18" required autocomplete="off"></label>
+<button id="enter">Gå med</button>
+</form>
+<p>Ingen inloggning behövs. Använd en egen mobil per spelare eller par. Håll fliken öppen under tävlingen.</p>
+</section>
+<div class="grid" id="room" hidden>
+<section class="card">
+<div class="code" id="roomCode"></div>
+<div id="hostLobby" hidden>
+<button id="qr" aria-label="Förstora QR-koden"></button>
+<button id="copy">Kopiera inbjudan</button>
+<label>Gren<select id="mode">
+<option value="solo">Reaktionsduell</option>
+<option value="teams">Blått mot rött</option>
+<option value="knockout">Utslagning</option>
+<option value="relay">Reaktionsstafett</option>
+<option value="group">Gemensamt sparkmål</option>
+</select></label>
+<label id="goalLabel" hidden>Antal sparkar<input type="number" id="goal" value="1000" min="1" max="10000"></label>
+</div>
+<h2 id="title"></h2><p id="description"></p>
+<div id="hostActions" hidden>
+<button class="primary" id="start">Starta</button>
+<button id="finish">Avsluta omgång</button>
+<button id="lobby">Till lobbyn</button>
+<button class="danger" id="close">Stäng rummet</button>
+</div>
+<div id="player" hidden>
+<p id="info"></p><button id="pad" hidden>VÄNTA</button>
+<button id="leave">Lämna rummet</button>
+</div>
+</section>
+<section class="card">
+<div id="result" role="status"></div>
+<div id="totals"></div>
+<h2 id="boardTitle"></h2>
+<div id="board"></div>
+<p id="hint"></p>
+</section>
+</div>
+</main></body></html>

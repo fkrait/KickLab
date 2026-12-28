@@ -14,6 +14,8 @@
   <script defer src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
   <link rel="stylesheet" href="wheel.css">
   <style>
+    .hero-tile.arenaTile::before {content:"🏟️";display:grid;place-items:center;font-size:clamp(54px,12vh,116px);filter:drop-shadow(0 0 16px #10e4fa88)}
+
     #medalOpen,#medalPage button {background:#0b1c31;color:#ffdd85;border:1px solid #ffc65788;border-radius:32px;padding:12px 20px;font:bold 16px system-ui;cursor:pointer;width:auto}
     #medalOpen {margin:0 auto 18px;display:block}
     #medalCount {margin-left:10px}
@@ -2025,8 +2027,11 @@
       <button type="button" class="hero-tile arcade" onclick="Arcade.open()">
         <span class="tile-title">KickLab Arcade</span>
       </button>
-      <button type="button" class="hero-tile wide wheelTile" onclick="ChallengeWheel.open()">
+      <button type="button" class="hero-tile wheelTile" onclick="ChallengeWheel.open()">
         <span class="tile-title">Challenge Wheel</span>
+      </button>
+      <button type="button" class="hero-tile arenaTile" onclick="location.href='arena.html'">
+        <span class="tile-title">KickLab Arena</span>
       </button>
     </div>
   </div>
